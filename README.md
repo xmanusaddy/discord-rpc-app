@@ -1,104 +1,127 @@
-# Presence — Discord Rich Presence Local
+<p align="center">
+  <img src="public/presence.png" width="84" height="84" alt="Presence" />
+</p>
 
-Personaliza la actividad que muestra Discord desde una interfaz local con vista previa en vivo. Presence utiliza Node.js y Discord IPC, sin Electron, sin dependencias externas y sin `node_modules`.
+<h1 align="center">Presence</h1>
 
-## Requisitos
+<p align="center">Tu actividad de Discord, a tu manera.</p>
 
-- Windows 10 u 11.
-- [Node.js](https://nodejs.org/) v18 o superior (se recomienda una versión LTS vigente). Comprueba la instalación con `node --version`.
-- [Discord de escritorio](https://discord.com/download), abierto con tu sesión iniciada; Discord Web no es compatible con IPC local.
-- Microsoft Edge, Chrome u otro navegador predeterminado para la interfaz.
+<p align="center">
+  <a href="https://github.com/xmanusaddy/discord-rpc-app/releases/latest"><strong>Descargar para Windows</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/xmanusaddy/discord-rpc-app/releases">Versiones y novedades</a>
+</p>
 
-## Descargar e iniciar
+Presence es una herramienta local y ligera para personalizar tu Discord Rich Presence. Edita los textos, imágenes, botones y temporizadores de tu actividad, guarda tus configuraciones favoritas y previsualiza los cambios antes de aplicarlos.
 
-1. Abre [GitHub Releases](https://github.com/xmanusaddy/discord-rpc-app/releases) y descarga el ZIP de la última versión (si no hay un archivo ZIP adjunto, usa **Source code (zip)**). Si todavía no se ha publicado una release, usa **Code → Download ZIP** en el repositorio.
-2. Extrae **todo** el ZIP en una carpeta de tu PC en la que tengas permisos de escritura. No ejecutes los archivos desde dentro del ZIP.
-3. Instala Node.js si todavía no lo tienes y abre Discord.
-4. Haz doble clic en **`Iniciar.vbs`** para abrir Presence sin ventana de consola. Si quieres, crea un acceso directo a ese archivo en el escritorio (clic derecho → Enviar a → Escritorio).
+Funciona con Node.js y Discord IPC, sin Electron, sin dependencias externas de npm y sin necesidad de crear una cuenta adicional.
 
-Alternativas: usa `Iniciar.bat` o abre una terminal en la carpeta extraída:
+## Qué puedes hacer
+
+- Personalizar actividades de tipo Jugando, Escuchando, Viendo y Compitiendo.
+- Configurar textos, enlaces, imágenes grandes y pequeñas, y hasta dos botones.
+- Mostrar tiempo transcurrido, barra de progreso o grupo (Party).
+- Guardar, cargar, importar y exportar presets.
+- Elegir colores de acento y previsualizar tu actividad como perfil o tarjeta.
+- Trabajar con una interfaz adaptable: pestañas en ventanas compactas o paneles en pantallas grandes.
+- Mantener Presence en segundo plano y recibir avisos de nuevas versiones.
+
+## Instalación
+
+**Requisitos:** Windows 10 u 11 de 64 bits (x64), [Discord de escritorio](https://discord.com/download) y Microsoft Edge o Chrome (o un navegador predeterminado para la interfaz). Discord Web no admite la conexión IPC local.
+
+1. Abre la [última release](https://github.com/xmanusaddy/discord-rpc-app/releases/latest) y descarga el instalador `Presence-Setup-*-x64.exe` desde **Assets**.
+2. Ejecuta el instalador y pulsa **Instalar**. Se reutilizará Node.js v18 o superior si ya está instalado en su ubicación estándar; de lo contrario, se descargará y verificará automáticamente desde nodejs.org. No necesitas instalarlo manualmente, pero en ese caso necesitas internet.
+3. Pulsa **Abrir Presence**. En adelante puedes iniciarlo desde el menú Inicio o el acceso directo del escritorio.
+
+La aplicación se instala para tu usuario de Windows, sin permisos de administrador. El instalador no está firmado digitalmente, por lo que Windows puede identificarlo como un editor desconocido. Descárgalo únicamente de este repositorio y compara el hash SHA-256 con el archivo `.sha256` de la release si quieres verificar su integridad.
+
+### Ejecutar desde el código fuente
+
+Descarga **Source code (zip)** de una release, extrae todos sus archivos, instala [Node.js](https://nodejs.org/) v18 o superior y abre `Iniciar.vbs`. También puedes ejecutar:
 
 ```powershell
 node server.js --open
 ```
 
-No es necesario ejecutar `npm install`. También puedes abrir la interfaz en [http://127.0.0.1:47291](http://127.0.0.1:47291) mientras el servidor está en ejecución.
+No necesitas ejecutar `npm install`. La interfaz local está disponible en [127.0.0.1:47291](http://127.0.0.1:47291) mientras Presence está activo.
 
-Al cerrar la ventana, Presence permanece en la bandeja del sistema. Para detenerlo y limpiar tu actividad, usa el botón de apagado de la barra superior o la opción de salida de la bandeja.
+## Configurar tu actividad
 
-## Configurar Discord (solo la primera vez)
+1. Abre el [Discord Developer Portal](https://discord.com/developers/applications) e inicia sesión.
+2. Pulsa **New Application** y asigna un nombre a tu aplicación.
+3. Copia el **Application ID** desde **General Information**. Este es tu Client ID.
+4. Abre Presence, pega el ID en **Client ID de Discord** y pulsa **Conectar** con Discord de escritorio abierto.
+5. Personaliza los campos y pulsa **Aplicar** (también puedes usar `Ctrl + Enter`). Si la actividad no aparece, comprueba que Discord permita compartir tu actividad actual.
 
-1. Entra en el [Discord Developer Portal](https://discord.com/developers/applications) e inicia sesión.
-2. Pulsa **New Application** y elige un nombre para tu propia aplicación.
-3. En **General Information**, copia el **Application ID** (también llamado Client ID).
-4. En Presence, abre la pestaña **Básico**, pega el ID en **Client ID de Discord** y pulsa **Conectar**.
-5. Personaliza tu actividad y pulsa **Aplicar**. Si no aparece en tu perfil, revisa que Discord permita mostrar la actividad actual.
+No necesitas un bot, tu contraseña de Discord ni un token personal. El Client Secret no es necesario para el Rich Presence básico.
 
-No necesitas crear un bot, compartir tu token personal ni introducir tu contraseña de Discord en Presence. El Client Secret tampoco es necesario para el Rich Presence básico.
+### Sincronizar el Party con una llamada (opcional)
 
-### Opcional: sincronizar el Party con tus llamadas de voz
+Esta función permite actualizar automáticamente el número de integrantes cuando alguien entra o sale de tu llamada de voz.
 
-Si quieres actualizar automáticamente el número de integrantes del grupo cuando entras o sales de una llamada:
-
-1. En la misma aplicación del Discord Developer Portal, abre **OAuth2**.
+1. En tu aplicación del Developer Portal, abre **OAuth2**.
 2. En **Redirects**, añade exactamente esta URI y guarda los cambios:
 
    ```text
    http://127.0.0.1:47291
    ```
 
-3. En **OAuth2**, copia el **Client Secret** de tu aplicación (si no lo tienes disponible, el portal permite restablecerlo). No lo compartas.
-4. Con Discord conectado, entra en **Básico → Grupo / Party → Sincronizar con mi llamada → Configurar**.
-5. Pega el Client Secret, elige si el máximo de integrantes debe coincidir con el total o mantenerse fijo y pulsa **Autorizar y sincronizar**.
-6. Acepta la autorización que aparezca en Discord. Para mostrar el grupo en la actividad, utiliza el tipo **Jugando**.
+3. Copia el **Client Secret** de tu aplicación (si no está disponible, puedes restablecerlo en el portal).
+4. En Presence, con Discord conectado, abre **Grupo / Party > Sincronizar con mi llamada > Configurar**.
+5. Introduce el Client Secret, elige el comportamiento del máximo de integrantes y pulsa **Autorizar y sincronizar**. Acepta la autorización en Discord.
 
-Si cambias el puerto local, registra la URI exacta que indique Presence. Esta función usa los permisos OAuth2 `rpc` y `rpc.voice.read`, que Discord restringe a aplicaciones autorizadas. Si Discord rechaza la solicitud, la sincronización puede no estar disponible para tu aplicación; puedes seguir usando el Rich Presence y el Party manual sin el secreto. Consulta la [documentación de OAuth2 de Discord](https://docs.discord.com/developers/topics/oauth2).
+Utiliza el tipo **Jugando** para mostrar el Party. Los permisos OAuth2 `rpc` y `rpc.voice.read` están restringidos por Discord; si la autorización es rechazada, es posible que la sincronización no esté disponible para tu aplicación. El Party manual y el Rich Presence básico seguirán funcionando. Consulta la [documentación de OAuth2 de Discord](https://docs.discord.com/developers/topics/oauth2).
 
-Puedes detener la sincronización con **Desactivar** y eliminar el secreto guardado con **Borrar guardado**.
+Puedes detener la sincronización con **Desactivar** y eliminar el secreto guardado con **Borrar guardado**. No compartas tu Client Secret.
 
-## Funciones
+## Uso diario
 
-- Conexión local mediante Discord IPC, con tu avatar y usuario.
-- Actividades: Jugando, Escuchando, Viendo y Compitiendo.
-- Imágenes grandes y pequeñas mediante URL o claves de Art Assets, con textos y enlaces.
-- Temporizadores y barra de progreso, grupo o Party, y hasta dos botones con enlaces.
-- Presets locales, importación/exportación, colores de acento y vista previa de perfil o tarjeta.
-- Modo de segundo plano con bandeja del sistema y atajo `Ctrl + Enter` para aplicar cambios.
-- Avisos de nuevas versiones de GitHub, sin actualizar automáticamente.
+El selector **Vista** permite cambiar entre **Automática**, **Paneles** y **Pestañas**. La modalidad automática aprovecha el ancho y alto de la ventana; los modos no alteran la actividad ni los presets.
 
-## Actualizaciones
+| Acción | Resultado |
+| --- | --- |
+| Cerrar la ventana con la X | Presence sigue activo en la bandeja del sistema y conserva tu actividad. |
+| Doble clic en el icono de la bandeja | Vuelve a abrir Presence. |
+| Salir desde la bandeja o usar el botón de apagado | Cierra Presence completamente, limpia la actividad y desconecta Discord. |
 
-Al abrir Presence se consulta la última release estable pública de GitHub y se compara su etiqueta de versión con `package.json`. Puedes comprobarlo manualmente desde el botón de actualizaciones en la barra superior. Si hay una versión nueva, aparecerá un aviso verde; al pulsarlo verás las notas de cambios y el botón para abrir GitHub Releases.
+Si abriste Presence en una pestaña normal del navegador y este bloquea el cierre automático, se mostrará una pantalla de cierre. Presence no termina el navegador ni otras pestañas.
 
-La comprobación usa HTTPS, tiene un tiempo límite de seis segundos y conserva el resultado en memoria durante un minuto. Si estás sin internet, GitHub limita las solicitudes o todavía no hay releases públicas, podrás seguir utilizando Presence normalmente.
+## Actualizaciones y datos
 
-Para instalar una actualización:
+Presence comprueba la última release estable de GitHub al iniciarse. Si existe una versión nueva, verás un aviso con las novedades y un enlace a la descarga. La instalación de actualizaciones es manual, para que decidas cuándo actualizar.
 
-1. Descarga el ZIP desde Releases y extráelo en una carpeta nueva.
-2. Cierra Presence completamente (botón de apagado, no solo la X).
-3. Si quieres conservar tu configuración, copia tu `data.json` de la carpeta anterior a la nueva, manteniéndolo privado. También puedes conservar una copia de seguridad local.
-4. Abre `Iniciar.vbs` en la carpeta nueva y actualiza tu acceso directo si lo usas.
+Para actualizar, cierra Presence completamente desde la bandeja, descarga el instalador nuevo y ejecútalo. No desinstales la versión anterior: el instalador conserva tus ajustes y presets.
 
-## Privacidad y seguridad
+Los datos de la instalación se guardan por separado en `%LOCALAPPDATA%\Presence\data.json`. Si vienes de una versión de código fuente o ZIP, puedes marcar **Conservar mi configuración anterior** y seleccionar tu `data.json` durante la instalación. El archivo original no se modifica ni se sobrescribe una configuración ya instalada.
 
-- `data.json` se genera localmente y contiene el Client ID, el Client Secret (si lo guardaste), configuración y presets. El secreto se almacena en texto plano, así que protege ese archivo y no lo publiques ni lo incluyas en ZIP distribuidos.
-- El `.gitignore` excluye los datos locales, temporales, exportaciones y otros archivos sensibles. Revisa siempre los archivos preparados con `git diff --cached --name-only` antes de publicar.
-- Presence escucha únicamente en la interfaz local `127.0.0.1`. La comprobación de actualizaciones solo solicita información pública de GitHub; no envía tus credenciales de Discord.
+Para desinstalar, abre **Configuración de Windows > Aplicaciones > Aplicaciones instaladas > Presence**. Los datos personales se conservan.
 
-## Desarrollo y publicación
+## Privacidad
 
-Ejecuta las pruebas con `npm test` (solo módulos incorporados de Node.js).
+- Presence escucha únicamente en `127.0.0.1`, no en la red local.
+- Tus presets, Client ID y Client Secret opcional se guardan localmente. El secreto se almacena en texto plano: protege `data.json` y no lo publiques ni lo compartas.
+- El aviso de actualizaciones consulta la API pública de GitHub por HTTPS, sin enviar credenciales de Discord.
+- Las imágenes por URL y los enlaces que elijas pueden solicitar contenido a sus respectivos servicios externos.
 
-Para publicar una nueva versión:
+## Desarrollo
 
-1. Actualiza `version` en `package.json` (por ejemplo, de `1.0.0` a `1.0.1`). Puedes usar `npm version patch --no-git-tag-version`.
-2. Ejecuta las pruebas, revisa los cambios y súbelos a GitHub.
-3. En **Releases → Draft a new release**, crea una etiqueta que coincida exactamente con la versión del paquete, por ejemplo `v1.0.1`, selecciona el commit publicado y escribe las notas de cambios.
-4. Publica como release estable (no draft ni pre-release), y márcala como la última release. GitHub genera automáticamente los archivos **Source code (zip)** y **Source code (tar.gz)** a partir de Git. Si adjuntas otro ZIP, asegúrate de que no incluya datos privados; es preferible generarlo desde los archivos versionados con `git archive --format=zip --output=Presence.zip HEAD`.
+El proyecto utiliza módulos nativos de Node.js. Para ejecutar la suite de pruebas:
 
-Si haces un fork o cambias el nombre del repositorio, actualiza `repository.url` en `package.json` y los enlaces de este README. El comprobador utiliza esa URL para localizar las releases.
+```powershell
+npm test
+```
+
+Para generar el instalador de Windows x64 y su SHA-256 (requiere el compilador de .NET Framework de Windows):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File installer/build.ps1
+```
+
+Los resultados se guardan en `dist/`. El script empaqueta solamente archivos públicos autorizados, sin `data.json`, exportaciones, credenciales ni historial Git. La etiqueta de cada release debe coincidir con la versión de `package.json`.
+
+Consulta el [historial de cambios](CHANGELOG.md). Si haces un fork, actualiza `repository.url` en `package.json` para que el aviso de actualizaciones consulte tu repositorio.
 
 ---
 
-Hecho por [xmanusaddy](https://github.com/xmanusaddy). Proyecto independiente, no afiliado a Discord.
-
+Creado por [xmanusaddy](https://github.com/xmanusaddy). Proyecto independiente, no afiliado a Discord. Licencia [MIT](LICENSE).

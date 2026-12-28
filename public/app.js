@@ -9,7 +9,7 @@ const TYPE_PREFIX = {
 
 const state = {
   ipc: { status: 'disconnected', user: null, lastError: null, activeActivity: null, voice: null },
-  config: { clientId: '', hasClientSecret: false, voiceMaxMode: 'match', redirectUri: 'http://127.0.0.1:47291', autoReconnect: false, autoApply: false, accent: '#5865f2', previewMode: 'profile' },
+  config: { clientId: '', hasClientSecret: false, voiceMaxMode: 'match', redirectUri: 'http://127.0.0.1:47291', autoReconnect: false, autoApply: false, accent: '#63d8b5', previewMode: 'profile' },
   draft: {},
   presets: [],
   sessionStart: null,
@@ -26,6 +26,9 @@ let autoApplyTimer = null;
 let draftSaveTimer = null;
 let updateResult = null;
 let updateLoading = false;
+let closingWindow = false;
+let eventStream = null;
+let previewTimer = null;
 
 function toast(message, type = 'info') {
   const stack = $('toastStack');
@@ -133,12 +136,31 @@ function formatClock(totalSeconds) {
   return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
 }
 
+function colorLuminance(color) {
+  const rgb = color.slice(1).match(/.{2}/g).map((part) => {
+    const v = parseInt(part, 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+}
+
+function accentInk(color) {
+  const luminance = colorLuminance(color);
+  const darkContrast = (luminance + 0.05) / (colorLuminance('#101415') + 0.05);
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  if (darkContrast >= 4.5 && darkContrast >= whiteContrast) return '#101415';
+  return whiteContrast >= 4.5 ? '#ffffff' : '#000000';
+}
+
 function setAccent(color) {
   if (!/^#[0-9a-fA-F]{6}$/.test(color)) return;
   document.documentElement.style.setProperty('--accent', color);
+  document.documentElement.style.setProperty('--accent-ink', accentInk(color));
   state.config.accent = color;
   document.querySelectorAll('.accent-dot').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.accent.toLowerCase() === color.toLowerCase());
+    const active = btn.dataset.accent.toLowerCase() === color.toLowerCase();
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
 }
 
@@ -419,7 +441,9 @@ function renderPreview() {
   const card = $('dcCard');
   card.classList.toggle('compact', state.config.previewMode === 'compact');
   document.querySelectorAll('#previewModeGroup .mini-seg').forEach((b) => {
-    b.classList.toggle('active', b.dataset.mode === state.config.previewMode);
+    const active = b.dataset.mode === state.config.previewMode;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
   });
 
   const prefix = TYPE_PREFIX[d.type] || 'JUGANDO A';
@@ -651,8 +675,10 @@ function prependLog(entry) {
 }
 
 function scheduleDraftSave() {
+  if (closingWindow) return;
   clearTimeout(draftSaveTimer);
   draftSaveTimer = setTimeout(() => {
+    draftSaveTimer = null;
     api('/api/config', {
       method: 'POST',
       body: JSON.stringify({
@@ -664,9 +690,43 @@ function scheduleDraftSave() {
 }
 
 function scheduleAutoApply() {
-  if (!state.config.autoApply || state.ipc.status !== 'connected') return;
+  if (closingWindow || !state.config.autoApply || state.ipc.status !== 'connected') return;
   clearTimeout(autoApplyTimer);
-  autoApplyTimer = setTimeout(() => applyPresence(false, true), 950);
+  autoApplyTimer = setTimeout(() => {
+    autoApplyTimer = null;
+    if (!closingWindow) applyPresence(false, true);
+  }, 950);
+}
+
+function closeInterface(data = {}) {
+  if (closingWindow) return;
+  closingWindow = true;
+  clearTimeout(autoApplyTimer);
+  clearTimeout(draftSaveTimer);
+  clearInterval(previewTimer);
+  autoApplyTimer = draftSaveTimer = previewTimer = null;
+  if (eventStream) eventStream.close();
+  eventStream = null;
+  // The tray can recognize this server-specific window if Chromium refuses
+  // JavaScript's window.close(). Regular browser tabs are never force-closed.
+  if (/^Presence - Cerrando \(\d+\)$/.test(data.windowTitle || '')) document.title = data.windowTitle;
+  document.querySelector('.app-shell').classList.add('hidden');
+  $('guideModal').classList.add('hidden');
+  $('shutdownModal').classList.add('hidden');
+  if ($('updateDialog').open) $('updateDialog').close();
+  $('closedScreen').classList.remove('hidden');
+  setTimeout(() => { try { window.close(); } catch {} }, 100);
+}
+
+function saveDraftOnWindowClose() {
+  // Closing the window is not a full application shutdown.
+  if (closingWindow || draftSaveTimer === null) return;
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = null;
+  api('/api/config', {
+    method: 'POST', keepalive: true,
+    body: JSON.stringify({ clientId: $('clientId').value.trim(), draft: collectDraftFromForm() }),
+  }).catch(() => {});
 }
 
 async function applyPresence(resetTimer = false, silent = false) {
@@ -748,22 +808,129 @@ async function toggleConnect() {
   }
 }
 
-function wireEvents() {
-  // Tabs
-  document.querySelectorAll('.tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const target = tab.dataset.tab;
-      document.querySelectorAll('.tab').forEach((t) => {
-        const active = t.dataset.tab === target;
-        t.classList.toggle('active', active);
-        t.setAttribute('aria-selected', String(active));
-      });
-      document.querySelectorAll('.tab-pane').forEach((pane) => {
-        pane.classList.toggle('active', pane.dataset.pane === target);
-      });
+function wireTabs() {
+  const tabs = Array.from(document.querySelectorAll('.tab'));
+  const selectTab = (tab, focus = false) => {
+    const target = tab.dataset.tab;
+    tabs.forEach((t) => {
+      const active = t.dataset.tab === target;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+      t.tabIndex = active ? 0 : -1;
+    });
+    document.querySelectorAll('.tab-pane').forEach((pane) => {
+      pane.classList.toggle('active', pane.dataset.pane === target);
+    });
+    if (focus) tab.focus();
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => selectTab(tab));
+    tab.addEventListener('keydown', (event) => {
+      const targets = {
+        ArrowLeft: (i - 1 + tabs.length) % tabs.length,
+        ArrowRight: (i + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      };
+      if (!Object.hasOwn(targets, event.key)) return;
+      event.preventDefault();
+      selectTab(tabs[targets[event.key]], true);
     });
   });
+}
 
+// The user's chosen mode is browser-local, independent of their RPC configuration.
+// Reparent the original controls rather than cloning them: values, handlers and
+// preset/preview state survive both resizing and changing the view.
+function layoutForViewport(preference, width, height) {
+  if (preference === 'tabs') return 0;
+  if (preference === 'auto' && !((width >= 1450 && height >= 650) || (width >= 960 && height >= 880))) return 0;
+  return width >= 1450 ? 3 : width >= 960 ? 2 : 1;
+}
+
+function wireLayout() {
+  const selector = $('layoutMode');
+  const board = $('dashboardBoard');
+  const shell = document.querySelector('.app-shell');
+  const editor = document.querySelector('.editor-panel');
+  const sidebar = document.querySelector('.preview-col');
+  const panes = Array.from(editor.querySelectorAll('.tab-pane'));
+  const sidePanels = Array.from(sidebar.children);
+  const [preview, preferences, logs] = sidePanels;
+  const [basic, text, images, time, buttons, presets] = panes;
+  let current = 0;
+  let frame = 0;
+  const storageKey = 'presence.layoutMode';
+  const allowed = ['auto', 'panels', 'tabs'];
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (allowed.includes(saved)) selector.value = saved;
+  } catch { /* Storage may be unavailable in a private browser. */ }
+
+  function applyLayout() {
+    const count = layoutForViewport(selector.value, window.innerWidth, window.innerHeight);
+    if (count === current) return;
+    const focused = document.activeElement;
+    const focusedPane = panes.find((pane) => pane.contains(focused));
+
+    if (count === 0) {
+      for (const pane of panes) {
+        editor.append(pane);
+        pane.setAttribute('role', 'tabpanel');
+        pane.setAttribute('aria-labelledby', `tab-${pane.dataset.pane}`);
+      }
+      sidebar.append(...sidePanels);
+      editor.hidden = false;
+      sidebar.hidden = false;
+      board.hidden = true;
+      board.replaceChildren();
+      shell.classList.remove('dashboard-mode');
+      if (focusedPane) $('tab-' + focusedPane.dataset.pane).click();
+    } else {
+      const groups = count === 3 ? [
+        [basic, time, buttons], [text, images, logs], [preview, presets, preferences],
+      ] : count === 2 ? [
+        [basic, text, images, logs], [preview, presets, time, buttons, preferences],
+      ] : [[basic, preview, text, images, time, buttons, presets, preferences, logs]];
+      const columns = groups.map((group) => {
+        const column = document.createElement('div');
+        column.className = 'dashboard-column';
+        column.append(...group);
+        return column;
+      });
+      for (const pane of panes) {
+        pane.setAttribute('role', 'region');
+        pane.setAttribute('aria-labelledby', `heading-${pane.dataset.pane}`);
+      }
+      board.dataset.columns = String(count);
+      board.replaceChildren(...columns);
+      editor.hidden = true;
+      sidebar.hidden = true;
+      board.hidden = false;
+      shell.classList.add('dashboard-mode');
+    }
+    current = count;
+    if (focused && focused !== document.body && focused.isConnected && focused.getClientRects().length) {
+      focused.focus({ preventScroll: true });
+    } else if (focused && focused !== document.body && focused.isConnected) {
+      selector.focus({ preventScroll: true });
+    }
+  }
+
+  selector.addEventListener('change', () => {
+    try { localStorage.setItem(storageKey, selector.value); } catch {}
+    applyLayout();
+  });
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(applyLayout);
+  });
+  applyLayout();
+}
+
+function wireEvents() {
+  wireTabs();
+  wireLayout();
   // Accent dots
   document.querySelectorAll('.accent-dot').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1106,10 +1273,25 @@ function wireEvents() {
   $('shutdownNoBtn').addEventListener('click', closeShutdown);
   $('shutdownModal').addEventListener('click', (e) => { if (e.target === $('shutdownModal')) closeShutdown(); });
   $('shutdownConfirmBtn').addEventListener('click', async () => {
-    try { await api('/api/shutdown', { method: 'POST' }); } catch {}
-    document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;background:#0c0d11;color:#9aa0ae;font-family:Segoe UI,sans-serif;text-align:center;padding:20px;"><div><h2 style="color:#f2f3f5;margin-bottom:8px;">Presence cerrado</h2><p>Ya puedes cerrar esta ventana.</p></div></div>';
-    setTimeout(() => window.close(), 350);
+    if (closingWindow) return;
+    const button = $('shutdownConfirmBtn');
+    button.disabled = true;
+    try {
+      const pendingDraft = draftSaveTimer !== null
+        ? { clientId: $('clientId').value.trim(), draft: collectDraftFromForm() }
+        : {};
+      const result = await api('/api/shutdown', { method: 'POST', body: JSON.stringify(pendingDraft) });
+      closeInterface(result);
+    } catch (err) {
+      if (!closingWindow) toast(err.message || 'No se pudo cerrar Presence. Reintenta.', 'error');
+    } finally {
+      button.disabled = false;
+    }
   });
+
+  // X / browser tab close: save a pending draft, but leave the server, Discord
+  // IPC and the tray running. It is not equivalent to the full-exit command.
+  window.addEventListener('pagehide', saveDraftOnWindowClose);
 
   window.addEventListener('keydown', (e) => {
     if ($('updateDialog').open) return;
@@ -1136,7 +1318,7 @@ function hydrate(data) {
   $('clientId').value = state.config.clientId || '';
   $('autoReconnect').checked = Boolean(state.config.autoReconnect);
   $('autoApply').checked = Boolean(state.config.autoApply);
-  setAccent(state.config.accent || '#5865f2');
+  setAccent(state.config.accent || '#63d8b5');
   applyDraftToForm(state.draft);
   renderConnection();
   renderPresets();
@@ -1145,6 +1327,12 @@ function hydrate(data) {
 
 function connectEvents() {
   const es = new EventSource('/api/events');
+  eventStream = es;
+  es.addEventListener('shutdown', (e) => {
+    let data = {};
+    try { data = JSON.parse(e.data); } catch {}
+    closeInterface(data);
+  });
   es.addEventListener('init', (e) => hydrate(JSON.parse(e.data)));
   es.addEventListener('state', (e) => {
     const payload = JSON.parse(e.data);
@@ -1159,14 +1347,6 @@ function connectEvents() {
 }
 
 async function init() {
-  if (window.outerWidth > 980 || window.outerHeight > 660) {
-    try {
-      window.resizeTo(920, 600);
-      const x = Math.max(0, Math.floor((screen.availWidth - 920) / 2));
-      const y = Math.max(0, Math.floor((screen.availHeight - 600) / 2));
-      window.moveTo(x, y);
-    } catch {}
-  }
   wireEvents();
   void checkForUpdates();
   try {
@@ -1175,8 +1355,9 @@ async function init() {
   } catch {
     toast('No se pudo conectar al servidor local.', 'error');
   }
+  if (closingWindow) return;
   connectEvents();
-  setInterval(updatePreviewTimer, 1000);
+  previewTimer = setInterval(updatePreviewTimer, 1000);
 }
 
 init();

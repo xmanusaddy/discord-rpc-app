@@ -12,7 +12,10 @@ const checkForUpdates = createUpdateChecker();
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT) || 47291;
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const DATA_FILE = path.join(__dirname, 'data.json');
+const DATA_DIR = process.env.PRESENCE_DATA_DIR
+  ? path.resolve(process.env.PRESENCE_DATA_DIR)
+  : __dirname;
+const DATA_FILE = path.join(DATA_DIR, 'data.json');
 const TRAY_SCRIPT = path.join(__dirname, 'tray.ps1');
 
 const SHOULD_OPEN = process.argv.includes('--open');
@@ -26,6 +29,8 @@ const STATIC_FILES = new Map([
   ['/index.html', { file: path.join(PUBLIC_DIR, 'index.html'), type: 'text/html; charset=utf-8' }],
   ['/style.css', { file: path.join(PUBLIC_DIR, 'style.css'), type: 'text/css; charset=utf-8' }],
   ['/app.js', { file: path.join(PUBLIC_DIR, 'app.js'), type: 'application/javascript; charset=utf-8' }],
+  ['/presence.png', { file: path.join(PUBLIC_DIR, 'presence.png'), type: 'image/png' }],
+  ['/presence.ico', { file: path.join(PUBLIC_DIR, 'presence.ico'), type: 'image/x-icon' }],
 ]);
 
 const SECURITY_HEADERS = {
@@ -192,7 +197,7 @@ function sanitizeConfig(input, fallback = {}) {
     : (fallback.clientSecret || '');
   const accent = typeof src.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(src.accent)
     ? src.accent
-    : (fallback.accent || '#5865f2');
+    : (fallback.accent || '#63d8b5');
   const previewMode = src.previewMode === 'compact' || src.previewMode === 'profile'
     ? src.previewMode
     : (fallback.previewMode || 'profile');
@@ -227,7 +232,7 @@ function createDefaultStore() {
       voiceMaxMode: 'match',
       autoReconnect: false,
       autoApply: false,
-      accent: '#5865f2',
+      accent: '#63d8b5',
       previewMode: 'profile',
     },
     draft: sanitizeDraft(DEFAULT_PRESETS[0].data),
@@ -237,6 +242,7 @@ function createDefaultStore() {
 
 function saveStore(data) {
   try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
     const tmp = `${DATA_FILE}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
     fs.renameSync(tmp, DATA_FILE);
@@ -289,6 +295,8 @@ let sessionAuthorized = false;
 let voiceSyncActive = false;
 let lastAppliedPartyKey = null;
 let trayProcess = null;
+let shuttingDown = false;
+const shutdownWindowTitle = `Presence - Cerrando (${process.pid})`;
 
 function applyVoicePartyToDraft(baseDraft, voice) {
   if (!voiceSyncActive || !voice || !voice.authorized) return baseDraft;
@@ -340,6 +348,45 @@ function broadcast(event, data) {
       sseClients.delete(res);
     }
   }
+}
+
+function beginShutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  clearReconnect();
+  sessionAuthorized = false;
+  voiceSyncActive = false;
+  presenceEnabled = false;
+  saveStore(store);
+  // Notify every open interface, not just the window which initiated the exit.
+  // Closing an SSE connection on its own (the window X) never triggers this.
+  broadcast('shutdown', { windowTitle: shutdownWindowTitle });
+  setTimeout(async () => {
+    // Discord can occasionally stop responding. A stalled IPC request must
+    // not leave the server and its tray icon alive indefinitely.
+    const forceExit = setTimeout(() => process.exit(0), 4500);
+    let deadline;
+    try {
+      await Promise.race([
+        ipc.clearActivity().catch(() => {}),
+        new Promise((resolve) => { deadline = setTimeout(resolve, 2000); }),
+      ]);
+    } finally {
+      clearTimeout(deadline);
+      try { await ipc.disconnect(true); } catch {}
+    }
+    // The tray watches this server process and will close any remaining
+    // Presence app-mode windows before disposing its own icon. Do not kill it.
+    for (const clientRes of sseClients) {
+      try { clientRes.end(); } catch {}
+    }
+    sseClients.clear();
+    server.close(() => {
+      clearTimeout(forceExit);
+      process.exit(0);
+    });
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+  }, 250);
 }
 
 ipc.on('state', (state) => {
@@ -487,6 +534,23 @@ function serveStatic(reqPath, res) {
 
 async function handleApi(req, res, url) {
   const { pathname } = url;
+
+  if (req.method === 'POST' && pathname === '/api/shutdown') {
+    if (!shuttingDown) {
+      const body = await readJsonBody(req);
+      // Only the UI may send an optional last edited draft; the tray sends {}.
+      if (!shuttingDown && body.draft && typeof body.draft === 'object') {
+        store.draft = sanitizeDraft(body.draft);
+        store.config = sanitizeConfig({ clientId: body.clientId }, store.config);
+      }
+    }
+    sendJson(res, 200, { ok: true, windowTitle: shutdownWindowTitle });
+    beginShutdown();
+    return;
+  }
+  if (shuttingDown) {
+    return sendJson(res, 503, { ok: false, error: 'Presence se está cerrando.' });
+  }
 
   if (req.method === 'GET' && pathname === '/api/updates') {
     return sendJson(res, 200, await checkForUpdates());
@@ -727,30 +791,6 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, presets: store.presets });
   }
 
-  if (req.method === 'POST' && pathname === '/api/shutdown') {
-    saveStore(store);
-    sendJson(res, 200, { ok: true });
-    setTimeout(async () => {
-      clearReconnect();
-      sessionAuthorized = false;
-      try { await ipc.clearActivity(); } catch {}
-      try { await ipc.disconnect(true); } catch {}
-      if (trayProcess) {
-        try { trayProcess.kill(); } catch {}
-        trayProcess = null;
-      }
-      for (const clientRes of sseClients) {
-        try { clientRes.end(); } catch {}
-      }
-      sseClients.clear();
-      if (typeof server.closeAllConnections === 'function') {
-        server.closeAllConnections();
-      }
-      server.close(() => process.exit(0));
-    }, 120).unref();
-    return;
-  }
-
   return sendJson(res, 404, { ok: false, error: 'Ruta no encontrada.' });
 }
 
@@ -782,42 +822,6 @@ function startSystemTray() {
   }
 }
 
-function fitPresenceWindow() {
-  if (process.platform !== 'win32') return;
-  const psScript = `
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public class WinRect {
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
-}
-"@
-$w = 920; $h = 600
-$wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$x = [Math]::Max($wa.X, $wa.X + [int](($wa.Width - $w) / 2))
-$y = [Math]::Max($wa.Y, $wa.Y + [int](($wa.Height - $h) / 2))
-for ($i = 0; $i -lt 25; $i++) {
-  $p = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like 'Presence*' } | Select-Object -First 1
-  if ($p) {
-    [WinRect]::ShowWindow($p.MainWindowHandle, 9) | Out-Null
-    [WinRect]::MoveWindow($p.MainWindowHandle, $x, $y, $w, $h, $true) | Out-Null
-    break
-  }
-  Start-Sleep -Milliseconds 150
-}
-`;
-  try {
-    const child = spawn(
-      'powershell.exe',
-      ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', psScript],
-      { detached: true, stdio: 'ignore', windowsHide: true }
-    );
-    child.unref();
-  } catch {}
-}
-
 function openAppWindow(url) {
   if (process.platform === 'win32') {
     const edgePaths = [
@@ -829,11 +833,10 @@ function openAppWindow(url) {
     if (browser) {
       const child = spawn(
         browser,
-        [`--app=${url}`, '--window-size=920,600', '--disable-extensions'],
+        [`--app=${url}`, '--window-size=1080,700', '--disable-extensions'],
         { detached: true, stdio: 'ignore' }
       );
       child.unref();
-      fitPresenceWindow();
       return;
     }
     const fallback = spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' });
@@ -905,12 +908,5 @@ server.listen(PORT, HOST, () => {
   }
 });
 
-process.on('SIGINT', async () => {
-  saveStore(store);
-  clearReconnect();
-  if (trayProcess) {
-    try { trayProcess.kill(); } catch {}
-  }
-  await ipc.disconnect(true);
-  process.exit(0);
-});
+process.on('SIGINT', beginShutdown);
+process.on('SIGTERM', beginShutdown);
