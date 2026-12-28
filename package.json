@@ -1,6 +1,6 @@
 {
   "name": "discord-presence-local",
-  "version": "1.0.0",
+  "version": "1.2.2",
   "description": "App local ultraligera y sin dependencias para controlar Discord Rich Presence.",
   "main": "server.js",
   "repository": {

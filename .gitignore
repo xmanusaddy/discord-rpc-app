@@ -38,6 +38,9 @@ backups/
 !/package-lock.json
 
 # Dependencias y archivos de herramientas
+/dist/
+/installer/.build/
+/Presence.exe
 node_modules/
 coverage/
 .vscode/
