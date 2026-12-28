@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Presence — Discord Rich Presence</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235865f2'/%3E%3Ccircle cx='16' cy='16' r='7' fill='white' opacity='0.95'/%3E%3Ccircle cx='22' cy='22' r='5' fill='%2323a55a' stroke='%235865f2' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a9 9 0 1 0 9 9" />
+            <path d="M12 7v5l3 2" />
+            <circle cx="19" cy="5" r="3" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        <h1>Presence</h1>
+        <div class="accent-dots" role="group" aria-label="Color de acento">
+          <button class="accent-dot" data-accent="#5865f2" style="--dot:#5865f2" title="Blurple"></button>
+          <button class="accent-dot" data-accent="#eb459e" style="--dot:#eb459e" title="Rosa"></button>
+          <button class="accent-dot" data-accent="#23a55a" style="--dot:#23a55a" title="Esmeralda"></button>
+          <button class="accent-dot" data-accent="#00a8fc" style="--dot:#00a8fc" title="Cian"></button>
+          <button class="accent-dot" data-accent="#f0b232" style="--dot:#f0b232" title="Ámbar"></button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-ghost btn-sm update-badge" id="updateBadge" type="button" title="Buscar actualizaciones" aria-haspopup="dialog">
+          <span class="update-symbol" aria-hidden="true">↑</span>
+          <span id="updateBadgeText" aria-live="polite">Actualizaciones</span>
+        </button>
+        <div class="conn-pill" id="connPill" title="Estado de conexión con Discord">
+          <span class="conn-dot"></span>
+          <img id="connAvatar" class="conn-avatar hidden" alt="" />
+          <span id="connLabel">Sin conectar</span>
+        </div>
+
+        <button class="btn btn-ghost btn-sm" id="clearBtn" title="Limpiar estado en Discord">
+          Limpiar
+        </button>
+        <button class="btn btn-primary btn-sm" id="applyBtn">
+          <span class="live-spark hidden" id="liveSpark"></span>
+          <span id="applyBtnText">Aplicar</span>
+        </button>
+        <button class="icon-btn danger-hover" id="shutdownBtn" title="Desconectar y cerrar app" aria-label="Cerrar app">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+            <line x1="12" y1="2" x2="12" y2="12" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 2-column Compact Workspace -->
+    <main class="workspace">
+      <!-- Left: Tabbed Editor -->
+      <section class="panel editor-panel">
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="basico" role="tab" aria-selected="true">Básico</button>
+          <button class="tab" data-tab="texto" role="tab" aria-selected="false">Texto</button>
+          <button class="tab" data-tab="imagenes" role="tab" aria-selected="false">Imágenes</button>
+          <button class="tab" data-tab="tiempo" role="tab" aria-selected="false">Tiempo</button>
+          <button class="tab" data-tab="botones" role="tab" aria-selected="false">Botones</button>
+          <button class="tab" data-tab="presets" role="tab" aria-selected="false">Presets</button>
+        </nav>
+
+        <!-- TAB: BÁSICO -->
+        <div class="tab-pane active" data-pane="basico">
+          <div class="field">
+            <div class="field-row">
+              <label for="clientId">Client ID de Discord</label>
+              <button class="link-btn" id="guideToggleBtn" type="button">¿Cómo lo obtengo?</button>
+            </div>
+            <div class="input-with-btn">
+              <input id="clientId" type="text" inputmode="numeric" placeholder="Ej: 1234567890123456789" autocomplete="off" spellcheck="false" />
+              <button class="btn btn-soft btn-sm" id="connectBtn" type="button">Conectar</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="activityType">Tipo de actividad</label>
+              <select id="activityType" class="select-input">
+                <option value="0">Jugando (Playing)</option>
+                <option value="2">Escuchando (Listening to)</option>
+                <option value="3">Viendo (Watching)</option>
+                <option value="5">Compitiendo (Competing in)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="appName">Nombre de la actividad</label>
+              <input id="appName" type="text" maxlength="128" placeholder="Ej: YouTube Music, Valorant..." />
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-row">
+              <label for="statusDisplayType">Qué mostrar en la lista de miembros</label>
+              <span class="hint-inline">Ej: «Escuchando ___»</span>
+            </div>
+            <select id="statusDisplayType" class="select-input">
+              <option value="0">Nombre de la actividad (por defecto)</option>
+              <option value="2">Detalles (artista / título principal)</option>
+              <option value="1">Estado (canción / subtítulo)</option>
+            </select>
+          </div>
+
+          <!-- Party Section -->
+          <div class="subcard">
+            <div class="subcard-head">
+              <div>
+                <div class="subcard-title">Grupo / Party</div>
+                <div class="subcard-hint">Se muestra como «(1 de 2)». Discord lo muestra en actividades <strong>Jugando</strong>.</div>
+              </div>
+              <button type="button" class="btn btn-soft btn-xs" id="togglePartyBtn">+ Agregar Party</button>
+            </div>
+            <div class="party-inputs hidden" id="partyInputs">
+              <div class="mini-field">
+                <label for="partySize">Integrantes actuales</label>
+                <input id="partySize" type="number" min="1" max="9999" value="1" />
+              </div>
+              <span class="party-sep">de</span>
+              <div class="mini-field">
+                <label for="partyMax">Máximo de integrantes</label>
+                <input id="partyMax" type="number" min="1" max="9999" value="2" />
+              </div>
+            </div>
+
+            <!-- Voice Call Auto-Sync -->
+            <div class="voice-sync-box">
+              <div class="subcard-head">
+                <div>
+                  <div class="voice-sync-title">
+                    <span class="voice-dot" id="voiceDot"></span>
+                    <span>Sincronizar con mi llamada</span>
+                  </div>
+                  <div class="subcard-hint" id="voiceStatusText">Desactivado — actualiza el Party solo al entrar o salir gente.</div>
+                </div>
+                <button type="button" class="btn btn-soft btn-xs" id="toggleVoiceConfigBtn">Configurar</button>
+              </div>
+
+              <div class="voice-config hidden" id="voiceConfig">
+                <div class="field">
+                  <div class="field-row">
+                    <label for="clientSecret">Client Secret <span class="muted">(solo en tu PC)</span></label>
+                    <button type="button" class="link-btn hidden" id="clearSecretBtn">Borrar guardado</button>
+                  </div>
+                  <input id="clientSecret" type="password" autocomplete="off" spellcheck="false" placeholder="Developer Portal → OAuth2 → Client Secret" />
+                </div>
+
+                <div class="grid-2">
+                  <div class="field">
+                    <label>Redirect URI para OAuth2</label>
+                    <div class="input-with-btn">
+                      <input id="redirectUriBox" type="text" readonly value="http://127.0.0.1:47291" />
+                      <button type="button" class="btn btn-soft btn-xs" id="copyRedirectBtn">Copiar</button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="voiceMaxMode">Comportamiento del máximo</label>
+                    <select id="voiceMaxMode" class="select-input">
+                      <option value="match">Igual al total (1 de 1, 2 de 2, 10 de 10...)</option>
+                      <option value="fixed">Máximo fijo (ej. 3 de 4)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="voice-actions">
+                  <button type="button" class="btn btn-primary btn-xs" id="voiceSyncBtn">Autorizar y sincronizar</button>
+                  <button type="button" class="btn btn-ghost btn-xs hidden" id="voiceStopBtn">Desactivar</button>
+                </div>
+                <div class="subcard-hint">Una sola vez: en <strong>Developer Portal → OAuth2 → Redirects</strong> pega la Redirect URI y copia el <strong>Client Secret</strong>.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: TEXTO -->
+        <div class="tab-pane" data-pane="texto">
+          <div class="subcard">
+            <div class="subcard-head">
+              <label for="details" class="subcard-title">Detalles <span class="muted">(artista o línea principal)</span></label>
+              <div class="head-tools">
+                <span class="counter" id="detailsCount">0/128</span>
+                <button type="button" class="trash-btn" data-clear="details,detailsUrl" title="Limpiar Detalles" aria-label="Limpiar Detalles">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                </button>
+              </div>
+            </div>
+            <input id="details" type="text" maxlength="128" placeholder="Ej: Rick Astley / Competitivo" />
+
+            <div class="optional-url-row">
+              <span class="opt-label">URL de Detalles <span class="muted">(opcional, hace clicable el texto)</span></span>
+              <button type="button" class="btn btn-soft btn-xs" id="toggleDetailsUrlBtn">+ Agregar URL</button>
+            </div>
+            <input id="detailsUrl" type="url" maxlength="256" class="hidden" placeholder="https://..." spellcheck="false" />
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-head">
+              <label for="state" class="subcard-title">Estado <span class="muted">(canción o línea secundaria)</span></label>
+              <div class="head-tools">
+                <span class="counter" id="stateCount">0/128</span>
+                <button type="button" class="trash-btn" data-clear="state,stateUrl" title="Limpiar Estado" aria-label="Limpiar Estado">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                </button>
+              </div>
+            </div>
+            <input id="state" type="text" maxlength="128" placeholder="Ej: Never Gonna Give You Up / En partida" />
+
+            <div class="optional-url-row">
+              <span class="opt-label">URL de Estado <span class="muted">(opcional, hace clicable el texto)</span></span>
+              <button type="button" class="btn btn-soft btn-xs" id="toggleStateUrlBtn">+ Agregar URL</button>
+            </div>
+            <input id="stateUrl" type="url" maxlength="256" class="hidden" placeholder="https://..." spellcheck="false" />
+          </div>
+        </div>
+
+        <!-- TAB: IMÁGENES -->
+        <div class="tab-pane" data-pane="imagenes">
+          <div class="subcard">
+            <div class="asset-top">
+              <div class="asset-thumb" id="largeThumb"><span>IMG</span></div>
+              <div class="asset-main">
+                <div class="subcard-head">
+                  <label for="largeImage" class="subcard-title">Imagen grande</label>
+                  <button type="button" class="trash-btn" data-clear="largeImage,largeText,largeUrl" title="Limpiar imagen grande" aria-label="Limpiar imagen grande">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                  </button>
+                </div>
+                <input id="largeImage" type="text" maxlength="512" placeholder="https://... o nombre del asset" spellcheck="false" />
+                <div class="subcard-hint">En <strong>Escuchando / Viendo</strong>, el texto aparece como 3ª línea (ej. álbum).</div>
+              </div>
+            </div>
+            <input id="largeText" type="text" maxlength="128" placeholder="Texto de imagen / álbum (ej: Whenever You Need Somebody)" />
+            <div class="optional-url-row">
+              <span class="opt-label">URL de imagen grande <span class="muted">(al hacer clic)</span></span>
+              <button type="button" class="btn btn-soft btn-xs" id="toggleLargeUrlBtn">+ Agregar URL</button>
+            </div>
+            <input id="largeUrl" type="url" maxlength="256" class="hidden" placeholder="https://..." spellcheck="false" />
+          </div>
+
+          <div class="subcard">
+            <div class="asset-top">
+              <div class="asset-thumb small-shape" id="smallThumb"><span>•</span></div>
+              <div class="asset-main">
+                <div class="subcard-head">
+                  <label for="smallImage" class="subcard-title">Imagen pequeña <span class="muted">(insignia)</span></label>
+                  <button type="button" class="trash-btn" data-clear="smallImage,smallText,smallUrl" title="Limpiar imagen pequeña" aria-label="Limpiar imagen pequeña">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                  </button>
+                </div>
+                <input id="smallImage" type="text" maxlength="512" placeholder="https://... o nombre del asset" spellcheck="false" />
+                <div class="subcard-hint">Ícono circular en la esquina inferior derecha (ej. play, pausa, rango).</div>
+              </div>
+            </div>
+            <input id="smallText" type="text" maxlength="128" placeholder="Texto al pasar el cursor (ej: Reproduciendo)" />
+            <div class="optional-url-row">
+              <span class="opt-label">URL de imagen pequeña <span class="muted">(opcional)</span></span>
+              <button type="button" class="btn btn-soft btn-xs" id="toggleSmallUrlBtn">+ Agregar URL</button>
+            </div>
+            <input id="smallUrl" type="url" maxlength="256" class="hidden" placeholder="https://..." spellcheck="false" />
+          </div>
+        </div>
+
+        <!-- TAB: TIEMPO -->
+        <div class="tab-pane" data-pane="tiempo">
+          <div class="subcard">
+            <div class="subcard-head">
+              <div>
+                <div class="subcard-title" id="timerStatusTitle">Tiempo normal activo</div>
+                <div class="subcard-hint" id="timerStatusHint">El tiempo corre solo desde <strong>00:00</strong>, sin barra ni cuenta atrás.</div>
+              </div>
+              <button type="button" class="btn btn-soft btn-xs" id="resetTimerBtn" title="Reiniciar contador a 00:00">Reiniciar</button>
+            </div>
+
+            <div class="timer-quick-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="useNormalTimeBtn">Sin barra (tiempo normal)</button>
+              <button type="button" class="btn btn-soft btn-sm" id="toggleBarBtn">+ Agregar barra de progreso</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="toggleHideTimeBtn">Ocultar tiempo</button>
+            </div>
+          </div>
+
+          <div class="subcard hidden" id="timerProgress">
+            <div class="subcard-head">
+              <div class="subcard-title">Barra de progreso <span class="muted">(opcional)</span></div>
+              <button type="button" class="btn btn-danger btn-xs" id="removeBarBtn">Quitar barra</button>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="elapsedSeconds">Empieza en (seg)</label>
+                <input id="elapsedSeconds" type="number" min="0" max="86400" value="0" />
+                <span class="hint-inline" id="elapsedClockHint">00:00</span>
+              </div>
+              <div class="field">
+                <label for="durationSeconds">Duración total (seg)</label>
+                <input id="durationSeconds" type="number" min="10" max="86400" value="180" />
+                <span class="hint-inline" id="durationClockHint">03:00</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="info-note">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            <span>Por defecto tu Rich Presence arranca normal y el tiempo corre solo desde el comienzo. Si activas la barra, puedes quitarla con un solo clic.</span>
+          </div>
+        </div>
+
+        <!-- TAB: BOTONES -->
+        <div class="tab-pane" data-pane="botones">
+          <div class="subcard" id="buttonCard1">
+            <div class="subcard-head">
+              <span class="subcard-title">Botón 1</span>
+              <div class="head-tools">
+                <span class="counter" id="btn1Count">0/32</span>
+                <button type="button" class="trash-btn" data-clear="btn1Label,btn1Url" title="Limpiar Botón 1" aria-label="Limpiar Botón 1">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                </button>
+              </div>
+            </div>
+            <input id="btn1Label" type="text" maxlength="32" placeholder="Texto del botón (ej: Escuchar junto a mí)" />
+            <input id="btn1Url" type="url" maxlength="512" placeholder="https://music.youtube.com/watch?v=..." spellcheck="false" />
+          </div>
+
+          <div class="subcard hidden" id="buttonCard2">
+            <div class="subcard-head">
+              <span class="subcard-title">Botón 2</span>
+              <div class="head-tools">
+                <span class="counter" id="btn2Count">0/32</span>
+                <button type="button" class="trash-btn" id="removeBtn2" title="Quitar Botón 2" aria-label="Quitar Botón 2">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                </button>
+              </div>
+            </div>
+            <input id="btn2Label" type="text" maxlength="32" placeholder="Texto del botón (ej: Mi perfil)" />
+            <input id="btn2Url" type="url" maxlength="512" placeholder="https://..." spellcheck="false" />
+          </div>
+
+          <button type="button" class="btn btn-soft btn-sm add-dashed-btn" id="addBtn2Btn">+ Agregar segundo botón</button>
+
+          <div class="info-note">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            <span>Nota de Discord: tú ves tus propios botones, pero <strong>solo otras personas pueden hacer clic en ellos</strong>.</span>
+          </div>
+        </div>
+
+        <!-- TAB: PRESETS -->
+        <div class="tab-pane" data-pane="presets">
+          <div class="save-preset-bar">
+            <input id="presetEmoji" type="text" class="emoji-input" maxlength="4" value="✨" aria-label="Emoji del preset" />
+            <input id="presetName" type="text" maxlength="40" placeholder="Guardar estado actual como preset..." />
+            <button class="btn btn-primary btn-sm" id="savePresetBtn" type="button">Guardar</button>
+          </div>
+
+          <div class="emoji-quick-row">
+            <button type="button" class="emoji-chip">🎧</button>
+            <button type="button" class="emoji-chip">🎮</button>
+            <button type="button" class="emoji-chip">💻</button>
+            <button type="button" class="emoji-chip">🎬</button>
+            <button type="button" class="emoji-chip">🏆</button>
+            <button type="button" class="emoji-chip">☕</button>
+            <button type="button" class="emoji-chip">📚</button>
+            <button type="button" class="emoji-chip">🌙</button>
+            <button type="button" class="emoji-chip">🔥</button>
+          </div>
+
+          <div class="preset-list" id="presetList"></div>
+
+          <div class="preset-io">
+            <button class="btn btn-ghost btn-sm" id="exportPresetsBtn" type="button">Exportar JSON</button>
+            <button class="btn btn-ghost btn-sm" id="importPresetsBtn" type="button">Importar JSON</button>
+            <input type="file" id="importFileInput" accept="application/json" class="hidden" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Live Preview & Quick Controls -->
+      <aside class="preview-col">
+        <div class="panel preview-panel">
+          <div class="preview-header">
+            <div class="preview-title-wrap">
+              <span class="section-label">Vista previa</span>
+              <span class="badge-editing" id="previewBadge">Editando</span>
+            </div>
+            <div class="mini-segmented" id="previewModeGroup">
+              <button type="button" class="mini-seg active" data-mode="profile">Perfil</button>
+              <button type="button" class="mini-seg" data-mode="compact">Tarjeta</button>
+            </div>
+          </div>
+
+          <!-- Simulated Discord Card -->
+          <div class="dc-card" id="dcCard">
+            <div class="dc-profile-header" id="dcProfileHeader">
+              <div class="dc-banner"></div>
+              <div class="dc-user-row">
+                <div class="dc-avatar-wrap">
+                  <img id="dcAvatar" class="dc-avatar hidden" alt="Avatar" />
+                  <div id="dcAvatarFallback" class="dc-avatar-fallback">D</div>
+                  <span class="dc-status-dot"></span>
+                </div>
+                <div class="dc-user-names">
+                  <div class="dc-display-name" id="dcDisplayName">Tu Perfil de Discord</div>
+                  <div class="dc-username" id="dcUsername">@conectate_para_verlo</div>
+                </div>
+              </div>
+              <div class="dc-divider"></div>
+            </div>
+
+            <div class="dc-activity">
+              <div class="dc-activity-header" id="dcActivityHeader">ESCUCHANDO YOUTUBE MUSIC</div>
+              <div class="dc-activity-body">
+                <div class="dc-image-stack" id="dcImageStack">
+                  <div class="dc-large-img" id="dcLargeImg">
+                    <span class="dc-img-placeholder" id="dcLargePlaceholder">
+                      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+                    </span>
+                  </div>
+                  <div class="dc-small-img hidden" id="dcSmallImg"></div>
+                </div>
+
+                <div class="dc-text-col">
+                  <div class="dc-app-name" id="dcAppName">YouTube Music</div>
+                  <div class="dc-details" id="dcDetails">Rick Astley</div>
+                  <div class="dc-state" id="dcState">Never Gonna Give You Up</div>
+                  <div class="dc-third-line hidden" id="dcThirdLine">Whenever You Need Somebody</div>
+                  <div class="dc-timer" id="dcTimer">00:00 transcurrido</div>
+                  <div class="dc-progress hidden" id="dcProgressWrap">
+                    <span class="dc-progress-time" id="dcProgElapsed">00:41</span>
+                    <div class="dc-progress-track">
+                      <div class="dc-progress-fill" id="dcProgFill"></div>
+                    </div>
+                    <span class="dc-progress-time" id="dcProgTotal">03:00</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dc-buttons hidden" id="dcButtons"></div>
+            </div>
+          </div>
+
+          <!-- Active Status Strip -->
+          <div class="active-strip" id="activeStrip">
+            <span class="active-strip-dot"></span>
+            <span id="activeStripText">Sin estado activo en Discord</span>
+          </div>
+        </div>
+
+        <!-- Quick Toggles -->
+        <div class="panel controls-panel">
+          <label class="switch-row">
+            <span>Auto-reconectar tras conectar</span>
+            <input type="checkbox" id="autoReconnect" class="switch" />
+          </label>
+          <label class="switch-row">
+            <span>Auto-aplicar al editar</span>
+            <input type="checkbox" id="autoApply" class="switch" />
+          </label>
+          <div class="subcard-hint">Al cerrar la ventana (<strong>×</strong>), Presence sigue en segundo plano (ícono junto al reloj). Todo se guarda en <code>data.json</code>.</div>
+        </div>
+
+        <!-- Collapsible Logs -->
+        <details class="panel log-panel" id="logPanel">
+          <summary>
+            <span>Registro</span>
+            <span class="log-latest" id="logLatest">Listo</span>
+          </summary>
+          <div class="log-list" id="logList"></div>
+        </details>
+      </aside>
+    </main>
+
+    <footer class="app-footer">
+      <span>Hecho por</span>
+      <a href="https://github.com/xmanusaddy" target="_blank" rel="noreferrer" class="footer-link">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+          <path d="M12 .5A12 12 0 0 0 8.21 23.89c.6.11.82-.26.82-.58v-2.03c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .5Z"/>
+        </svg>
+        <span>xmanusaddy</span>
+      </a>
+    </footer>
+  </div>
+
+  <!-- Setup Guide Modal -->
+  <div class="modal-backdrop hidden" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="guideTitle">Obtén tu Client ID en 30 segundos</h2>
+        <button class="icon-btn" id="guideCloseBtn" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <ol class="guide-steps">
+        <li>Abre el <a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">Discord Developer Portal</a> e inicia sesión.</li>
+        <li>Pulsa <strong>New Application</strong> y dale un nombre (puedes cambiarlo luego desde <strong>Nombre de la actividad</strong> aquí mismo).</li>
+        <li>En <strong>General Information</strong>, copia el número de <strong>Application ID</strong>.</li>
+        <li>Pégalo en <strong>Client ID de Discord</strong> y pulsa <strong>Conectar</strong> (con Discord abierto en tu PC).</li>
+      </ol>
+      <div class="guide-tip">
+        💡 <strong>Tip:</strong> pega directamente URLs <code>https://...</code> para tus imágenes y también puedes agregar URLs en Detalles, Estado e Imágenes para hacerlos clicables.
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary btn-sm" id="guideOkBtn" type="button">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GitHub Releases -->
+  <dialog class="update-dialog" id="updateDialog" aria-labelledby="updateTitle">
+    <div class="modal update-modal">
+      <div class="modal-head">
+        <h2 id="updateTitle">Actualizaciones de Presence</h2>
+        <button class="icon-btn" id="updateCloseBtn" type="button" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="update-versions">
+        <span>Instalada <strong id="updateCurrent">—</strong></span>
+        <span id="updateLatestWrap" class="hidden">Última release <strong id="updateLatest">—</strong></span>
+      </div>
+      <p id="updateStatus" class="modal-copy" role="status">Buscando actualizaciones…</p>
+      <section id="updateNotesWrap" class="hidden" aria-labelledby="updateNotesTitle">
+        <h3 class="update-notes-title" id="updateNotesTitle">Novedades</h3>
+        <div id="updateNotes" class="update-notes" tabindex="0"></div>
+      </section>
+      <div class="modal-foot update-modal-foot">
+        <button type="button" class="btn btn-ghost btn-sm" id="updateRetryBtn">Buscar de nuevo</button>
+        <a class="btn btn-primary btn-sm update-download hidden" id="updateDownload" target="_blank" rel="noopener noreferrer">Ver en GitHub ↗</a>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Shutdown Modal -->
+  <div class="modal-backdrop hidden" id="shutdownModal" role="dialog" aria-modal="true">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h2>¿Cerrar Presence por completo?</h2>
+        <button class="icon-btn" id="shutdownCancelBtn" aria-label="Cancelar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p class="modal-copy">Se guardará todo (tu Client ID, estado y presets), se limpiará tu Rich Presence y se cerrará también el proceso en segundo plano. Si solo quieres ocultar la ventana, pulsa la <strong>×</strong> de arriba.</p>
+      <div class="modal-foot">
+        <button class="btn btn-ghost btn-sm" id="shutdownNoBtn" type="button">Seguir usando</button>
+        <button class="btn btn-danger btn-sm" id="shutdownConfirmBtn" type="button">Cerrar todo</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "discord-presence-local",
+  "version": "1.0.0",
+  "description": "App local ultraligera y sin dependencias para controlar Discord Rich Presence.",
+  "main": "server.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xmanusaddy/discord-rpc-app.git"
+  },
+  "scripts": {
+    "start": "node server.js --open",
+    "server": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}
