@@ -36,7 +36,7 @@ function Compile-Program([string]$source, [string]$output, [string[]]$extra = @(
 
 # Explicit allowlist: personal data, Git history, logs, exports and secrets
 # never enter the installer.
-$files = @('package.json','README.md','CHANGELOG.md','LICENSE','server.js','discord-ipc.js','update-check.js','tray.ps1',
+$files = @('package.json','README.md','CHANGELOG.md','LICENSE','server.js','discord-ipc.js','update-check.js','voice-pkce.js','tray.ps1',
            'public/index.html','public/style.css','public/app.js','public/presence.png','public/presence.ico')
 foreach ($relative in $files) {
     $destination = Join-Path $payload $relative
