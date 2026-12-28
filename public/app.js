@@ -1365,6 +1365,14 @@ function wireEvents() {
   });
   $('updateCloseBtn').addEventListener('click', () => $('updateDialog').close());
   $('updateRetryBtn').addEventListener('click', () => void checkForUpdates());
+  $('updateDownload').addEventListener('click', async (event) => {
+    event.preventDefault();
+    try {
+      await api('/api/updates/open', { method: 'POST' });
+    } catch {
+      toast('No se pudo abrir GitHub. Inténtalo de nuevo.', 'error');
+    }
+  });
 
   const closeGuide = () => $('guideModal').classList.add('hidden');
   $('guideToggleBtn').addEventListener('click', () => $('guideModal').classList.remove('hidden'));

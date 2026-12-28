@@ -5,9 +5,33 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const { EventEmitter } = require('node:events');
 const pkg = require('../package.json');
-const { createUpdateChecker, isNewerStable } = require('../update-check');
+const { createUpdateChecker, isNewerStable, openReleasesPage } = require('../update-check');
 const repoPath = new URL(pkg.repository.url).pathname.replace(/\.git\/?$/, '').replace(/\/$/, '');
+
+test('release link opens Chrome with the fixed GitHub URL, otherwise the default browser', async () => {
+  const chrome = 'C:\\Users\\Test\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe';
+  const url = `https://github.com${repoPath}/releases`;
+  const calls = [];
+  let failChrome = false;
+  const spawnImpl = (exe, args, options) => {
+    calls.push({ exe, args });
+    assert.equal(options.detached, true);
+    const child = new EventEmitter();
+    child.unref = () => {};
+    queueMicrotask(() => exe === chrome && failChrome ? child.emit('error', new Error('Cannot launch')) : child.emit('spawn'));
+    return child;
+  };
+  const options = { platform: 'win32', env: { LOCALAPPDATA: 'C:\\Users\\Test\\AppData\\Local' }, exists: p => p === chrome, spawnImpl };
+  await openReleasesPage(options);
+  assert.deepEqual(calls.shift(), { exe: chrome, args: [url] });
+  await openReleasesPage({ ...options, exists: () => false });
+  assert.deepEqual(calls.shift(), { exe: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', url] });
+  failChrome = true;
+  await openReleasesPage(options);
+  assert.deepEqual(calls, [{ exe: chrome, args: [url] }, { exe: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', url] }]);
+});
 
 test('numeric comparison handles minor/patch rollover, v prefix and prereleases', () => {
   assert.equal(isNewerStable('1.9.0', 'v1.10.0'), true);

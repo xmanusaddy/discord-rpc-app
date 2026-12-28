@@ -6,7 +6,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const { DiscordIPCClient } = require('./discord-ipc');
-const { createUpdateChecker } = require('./update-check');
+const { createUpdateChecker, openReleasesPage } = require('./update-check');
 const { createVoicePkce } = require('./voice-pkce');
 const checkForUpdates = createUpdateChecker();
 const voicePkce = createVoicePkce();
@@ -596,6 +596,11 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'GET' && pathname === '/api/updates') {
     return sendJson(res, 200, await checkForUpdates());
+  }
+
+  if (req.method === 'POST' && pathname === '/api/updates/open') {
+    await openReleasesPage();
+    return sendJson(res, 200, { ok: true });
   }
 
   if (req.method === 'GET' && pathname === '/api/status') {
