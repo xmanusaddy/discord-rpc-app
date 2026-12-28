@@ -4,31 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Presence — Discord Rich Presence</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235865f2'/%3E%3Ccircle cx='16' cy='16' r='7' fill='white' opacity='0.95'/%3E%3Ccircle cx='22' cy='22' r='5' fill='%2323a55a' stroke='%235865f2' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="icon" href="presence.ico" sizes="any" />
+  <link rel="icon" href="presence.png" type="image/png" sizes="128x128" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="ambient" aria-hidden="true"></div>
-
   <div class="app-shell">
     <!-- Top Header -->
     <header class="topbar">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3a9 9 0 1 0 9 9" />
-            <path d="M12 7v5l3 2" />
-            <circle cx="19" cy="5" r="3" fill="currentColor" stroke="none" />
-          </svg>
+        <div class="brand-icon" aria-hidden="true"><img src="presence.png" alt="" width="44" height="44" /></div>
+        <div class="brand-wordmark">
+          <h1>Presence</h1>
+          <span>Discord Rich Presence</span>
         </div>
-        <h1>Presence</h1>
-        <div class="accent-dots" role="group" aria-label="Color de acento">
-          <button class="accent-dot" data-accent="#5865f2" style="--dot:#5865f2" title="Blurple"></button>
-          <button class="accent-dot" data-accent="#eb459e" style="--dot:#eb459e" title="Rosa"></button>
-          <button class="accent-dot" data-accent="#23a55a" style="--dot:#23a55a" title="Esmeralda"></button>
-          <button class="accent-dot" data-accent="#00a8fc" style="--dot:#00a8fc" title="Cian"></button>
-          <button class="accent-dot" data-accent="#f0b232" style="--dot:#f0b232" title="Ámbar"></button>
-        </div>
+      </div>
+
+      <div class="layout-control">
+        <label for="layoutMode">Vista</label>
+        <select id="layoutMode" class="select-input" aria-label="Distribución de la interfaz">
+          <option value="auto">Automática</option>
+          <option value="panels">Paneles</option>
+          <option value="tabs">Pestañas</option>
+        </select>
       </div>
 
       <div class="topbar-actions">
@@ -45,7 +43,7 @@
         <button class="btn btn-ghost btn-sm" id="clearBtn" title="Limpiar estado en Discord">
           Limpiar
         </button>
-        <button class="btn btn-primary btn-sm" id="applyBtn">
+        <button class="btn btn-primary btn-sm" id="applyBtn" title="Aplicar actividad (Ctrl + Enter)">
           <span class="live-spark hidden" id="liveSpark"></span>
           <span id="applyBtnText">Aplicar</span>
         </button>
@@ -61,18 +59,23 @@
     <!-- Main 2-column Compact Workspace -->
     <main class="workspace">
       <!-- Left: Tabbed Editor -->
-      <section class="panel editor-panel">
-        <nav class="tabs" role="tablist">
-          <button class="tab active" data-tab="basico" role="tab" aria-selected="true">Básico</button>
-          <button class="tab" data-tab="texto" role="tab" aria-selected="false">Texto</button>
-          <button class="tab" data-tab="imagenes" role="tab" aria-selected="false">Imágenes</button>
-          <button class="tab" data-tab="tiempo" role="tab" aria-selected="false">Tiempo</button>
-          <button class="tab" data-tab="botones" role="tab" aria-selected="false">Botones</button>
-          <button class="tab" data-tab="presets" role="tab" aria-selected="false">Presets</button>
+      <section class="panel editor-panel" aria-labelledby="editorTitle">
+        <div class="editor-head">
+          <h2 id="editorTitle">Tu actividad</h2>
+          <a class="link-btn preview-jump" href="#previewTitle">Ver vista previa</a>
+        </div>
+        <nav class="tabs" role="tablist" aria-label="Editar actividad">
+          <button type="button" class="tab active" id="tab-basico" data-tab="basico" role="tab" aria-selected="true" aria-controls="pane-basico">Básico</button>
+          <button type="button" class="tab" id="tab-texto" data-tab="texto" role="tab" aria-selected="false" aria-controls="pane-texto" tabindex="-1">Texto</button>
+          <button type="button" class="tab" id="tab-imagenes" data-tab="imagenes" role="tab" aria-selected="false" aria-controls="pane-imagenes" tabindex="-1">Imágenes</button>
+          <button type="button" class="tab" id="tab-tiempo" data-tab="tiempo" role="tab" aria-selected="false" aria-controls="pane-tiempo" tabindex="-1">Tiempo</button>
+          <button type="button" class="tab" id="tab-botones" data-tab="botones" role="tab" aria-selected="false" aria-controls="pane-botones" tabindex="-1">Botones</button>
+          <button type="button" class="tab" id="tab-presets" data-tab="presets" role="tab" aria-selected="false" aria-controls="pane-presets" tabindex="-1">Presets</button>
         </nav>
 
         <!-- TAB: BÁSICO -->
-        <div class="tab-pane active" data-pane="basico">
+        <div class="tab-pane active" id="pane-basico" data-pane="basico" role="tabpanel" aria-labelledby="tab-basico">
+          <h2 class="pane-heading" id="heading-basico">Tu actividad</h2>
           <div class="field">
             <div class="field-row">
               <label for="clientId">Client ID de Discord</label>
@@ -183,7 +186,8 @@
         </div>
 
         <!-- TAB: TEXTO -->
-        <div class="tab-pane" data-pane="texto">
+        <div class="tab-pane" id="pane-texto" data-pane="texto" role="tabpanel" aria-labelledby="tab-texto">
+          <h2 class="pane-heading" id="heading-texto">Texto</h2>
           <div class="subcard">
             <div class="subcard-head">
               <label for="details" class="subcard-title">Detalles <span class="muted">(artista o línea principal)</span></label>
@@ -224,7 +228,8 @@
         </div>
 
         <!-- TAB: IMÁGENES -->
-        <div class="tab-pane" data-pane="imagenes">
+        <div class="tab-pane" id="pane-imagenes" data-pane="imagenes" role="tabpanel" aria-labelledby="tab-imagenes">
+          <h2 class="pane-heading" id="heading-imagenes">Imágenes</h2>
           <div class="subcard">
             <div class="asset-top">
               <div class="asset-thumb" id="largeThumb"><span>IMG</span></div>
@@ -271,7 +276,8 @@
         </div>
 
         <!-- TAB: TIEMPO -->
-        <div class="tab-pane" data-pane="tiempo">
+        <div class="tab-pane" id="pane-tiempo" data-pane="tiempo" role="tabpanel" aria-labelledby="tab-tiempo">
+          <h2 class="pane-heading" id="heading-tiempo">Tiempo</h2>
           <div class="subcard">
             <div class="subcard-head">
               <div>
@@ -314,7 +320,8 @@
         </div>
 
         <!-- TAB: BOTONES -->
-        <div class="tab-pane" data-pane="botones">
+        <div class="tab-pane" id="pane-botones" data-pane="botones" role="tabpanel" aria-labelledby="tab-botones">
+          <h2 class="pane-heading" id="heading-botones">Botones</h2>
           <div class="subcard" id="buttonCard1">
             <div class="subcard-head">
               <span class="subcard-title">Botón 1</span>
@@ -352,7 +359,8 @@
         </div>
 
         <!-- TAB: PRESETS -->
-        <div class="tab-pane" data-pane="presets">
+        <div class="tab-pane" id="pane-presets" data-pane="presets" role="tabpanel" aria-labelledby="tab-presets">
+          <h2 class="pane-heading" id="heading-presets">Presets</h2>
           <div class="save-preset-bar">
             <input id="presetEmoji" type="text" class="emoji-input" maxlength="4" value="✨" aria-label="Emoji del preset" />
             <input id="presetName" type="text" maxlength="40" placeholder="Guardar estado actual como preset..." />
@@ -386,12 +394,12 @@
         <div class="panel preview-panel">
           <div class="preview-header">
             <div class="preview-title-wrap">
-              <span class="section-label">Vista previa</span>
+              <h2 class="section-label" id="previewTitle">Vista previa</h2>
               <span class="badge-editing" id="previewBadge">Editando</span>
             </div>
-            <div class="mini-segmented" id="previewModeGroup">
-              <button type="button" class="mini-seg active" data-mode="profile">Perfil</button>
-              <button type="button" class="mini-seg" data-mode="compact">Tarjeta</button>
+            <div class="mini-segmented" id="previewModeGroup" role="group" aria-label="Formato de vista previa">
+              <button type="button" class="mini-seg active" data-mode="profile" aria-pressed="true">Perfil</button>
+              <button type="button" class="mini-seg" data-mode="compact" aria-pressed="false">Tarjeta</button>
             </div>
           </div>
 
@@ -454,6 +462,18 @@
 
         <!-- Quick Toggles -->
         <div class="panel controls-panel">
+          <h2 class="section-label">Preferencias</h2>
+          <div class="accent-row">
+            <span class="preference-label" id="accentLabel">Color de acento</span>
+            <div class="accent-dots" role="group" aria-labelledby="accentLabel">
+              <button type="button" class="accent-dot" data-accent="#63d8b5" style="--dot:#63d8b5" title="Menta" aria-label="Menta" aria-pressed="false"></button>
+              <button type="button" class="accent-dot" data-accent="#5865f2" style="--dot:#5865f2" title="Índigo" aria-label="Índigo" aria-pressed="false"></button>
+              <button type="button" class="accent-dot" data-accent="#eb459e" style="--dot:#eb459e" title="Rosa" aria-label="Rosa" aria-pressed="false"></button>
+              <button type="button" class="accent-dot" data-accent="#23a55a" style="--dot:#23a55a" title="Esmeralda" aria-label="Esmeralda" aria-pressed="false"></button>
+              <button type="button" class="accent-dot" data-accent="#00a8fc" style="--dot:#00a8fc" title="Cian" aria-label="Cian" aria-pressed="false"></button>
+              <button type="button" class="accent-dot" data-accent="#f0b232" style="--dot:#f0b232" title="Ámbar" aria-label="Ámbar" aria-pressed="false"></button>
+            </div>
+          </div>
           <label class="switch-row">
             <span>Auto-reconectar tras conectar</span>
             <input type="checkbox" id="autoReconnect" class="switch" />
@@ -474,6 +494,8 @@
           <div class="log-list" id="logList"></div>
         </details>
       </aside>
+
+      <div class="dashboard-board" id="dashboardBoard" hidden></div>
     </main>
 
     <footer class="app-footer">
@@ -553,6 +575,13 @@
     </div>
   </div>
 
+  <section class="closed-screen hidden" id="closedScreen" role="status">
+    <div>
+      <img src="presence.png" alt="" width="52" height="52" />
+      <h2>Presence se está cerrando</h2>
+      <p>Si esta página permanece abierta en tu navegador, puedes cerrarla.</p>
+    </div>
+  </section>
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
   <script src="app.js"></script>
