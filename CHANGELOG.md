@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## 1.3.1
+
+- El enlace de descarga de actualizaciones abre Google Chrome cuando está instalado; de lo contrario, utiliza el navegador predeterminado.
+
 ## 1.3.0
 
 - Conexión rápida mediante la aplicación oficial de Presence; no necesitas configurar un Client ID.

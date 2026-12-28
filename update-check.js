@@ -1,8 +1,38 @@
 'use strict';
 
 const pkg = require('./package.json');
+const { existsSync } = require('node:fs');
+const { win32 } = require('node:path');
+const { spawn } = require('node:child_process');
 const CACHE_MS = 60_000;
 const TIMEOUT_MS = 6_000;
+
+const repo = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(pkg.repository.url);
+if (!repo) throw new Error('Invalid GitHub repository in package.json');
+const [, owner, name] = repo;
+const releasesUrl = `https://github.com/${owner}/${name}/releases`;
+
+// Open the fixed project URL, never a URL or executable supplied by the UI.
+async function openReleasesPage({ platform = process.platform, env = process.env, exists = existsSync, spawnImpl = spawn } = {}) {
+  function launch(executable, args) {
+    return new Promise((resolve, reject) => {
+      const child = spawnImpl(executable, args, { detached: true, stdio: 'ignore', windowsHide: true });
+      child.once('error', reject);
+      child.once('spawn', () => { child.unref(); resolve(); });
+    });
+  }
+  if (platform === 'win32') {
+    const roots = [env.ProgramW6432, env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(Boolean);
+    const candidates = [...new Set(roots.map(root => win32.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe')))];
+    for (const chrome of candidates) {
+      if (!exists(chrome)) continue;
+      try { await launch(chrome, [releasesUrl]); return; } catch { /* Try next installation or default browser. */ }
+    }
+    await launch('rundll32.exe', ['url.dll,FileProtocolHandler', releasesUrl]);
+    return;
+  }
+  await launch(platform === 'darwin' ? 'open' : 'xdg-open', [releasesUrl]);
+}
 
 // GitHub's latest-release endpoint returns stable releases. Compare numeric
 // components instead of strings (e.g. 1.10.0 > 1.9.0).
@@ -28,10 +58,6 @@ function isNewerStable(current, latest) {
 }
 
 function createUpdateChecker({ fetchImpl = globalThis.fetch, now = Date.now } = {}) {
-  const repo = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(pkg.repository.url);
-  if (!repo) throw new Error('Invalid GitHub repository in package.json');
-  const [, owner, name] = repo;
-  const releasesUrl = `https://github.com/${owner}/${name}/releases`;
   const apiUrl = `https://api.github.com/repos/${owner}/${name}/releases/latest`;
   const base = { currentVersion: pkg.version, releasesUrl };
   let cached = null;
@@ -84,4 +110,4 @@ function createUpdateChecker({ fetchImpl = globalThis.fetch, now = Date.now } = 
   };
 }
 
-module.exports = { createUpdateChecker, isNewerStable };
+module.exports = { createUpdateChecker, isNewerStable, openReleasesPage };
