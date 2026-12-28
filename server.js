@@ -7,7 +7,11 @@ const { spawn } = require('child_process');
 const crypto = require('crypto');
 const { DiscordIPCClient } = require('./discord-ipc');
 const { createUpdateChecker } = require('./update-check');
+const { createVoicePkce } = require('./voice-pkce');
 const checkForUpdates = createUpdateChecker();
+const voicePkce = createVoicePkce();
+const rawPublicId = require('./package.json').discordApplicationId || '';
+const PUBLIC_CLIENT_ID = /^\d{15,22}$/.test(rawPublicId) ? rawPublicId : '';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT) || 47291;
@@ -194,7 +198,10 @@ function sanitizeConfig(input, fallback = {}) {
   const clientId = typeof src.clientId === 'string' ? src.clientId.trim().slice(0, 32) : (fallback.clientId || '');
   const clientSecret = typeof src.clientSecret === 'string' && src.clientSecret.trim()
     ? src.clientSecret.trim().slice(0, 128)
-    : (fallback.clientSecret || '');
+    : (clientId !== (fallback.clientId || '') && fallback.clientId ? '' : (fallback.clientSecret || ''));
+  const requestedMode = ['quick', 'custom'].includes(src.connectionMode)
+    ? src.connectionMode : (fallback.connectionMode || (clientId ? 'custom' : 'quick'));
+  const connectionMode = requestedMode === 'quick' && PUBLIC_CLIENT_ID ? 'quick' : 'custom';
   const accent = typeof src.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(src.accent)
     ? src.accent
     : (fallback.accent || '#63d8b5');
@@ -205,6 +212,7 @@ function sanitizeConfig(input, fallback = {}) {
     ? src.voiceMaxMode
     : (fallback.voiceMaxMode || 'match');
   return {
+    connectionMode,
     clientId,
     clientSecret,
     voiceMaxMode,
@@ -215,10 +223,25 @@ function sanitizeConfig(input, fallback = {}) {
   };
 }
 
+function effectiveClientId(config = store.config) {
+  return config.connectionMode === 'quick' ? PUBLIC_CLIENT_ID : config.clientId;
+}
+
+function setConnectionConfig(body) {
+  const next = sanitizeConfig({ clientId: body.clientId, connectionMode: body.connectionMode }, store.config);
+  if ((ipc.status === 'connected' || ipc.status === 'connecting') && effectiveClientId(next) !== effectiveClientId()) {
+    throw new Error('Desconecta Discord antes de cambiar la aplicación de conexión.');
+  }
+  if (next.connectionMode !== store.config.connectionMode || next.clientId !== store.config.clientId) voicePkce.cancel();
+  store.config = next;
+  return effectiveClientId();
+}
+
 function getPublicConfig() {
   const { clientSecret, ...rest } = store.config;
   return {
     ...rest,
+    quickAvailable: Boolean(PUBLIC_CLIENT_ID),
     hasClientSecret: Boolean(clientSecret),
     redirectUri: `http://${HOST}:${PORT}`,
   };
@@ -227,6 +250,7 @@ function getPublicConfig() {
 function createDefaultStore() {
   return {
     config: {
+      connectionMode: PUBLIC_CLIENT_ID ? 'quick' : 'custom',
       clientId: '',
       clientSecret: '',
       voiceMaxMode: 'match',
@@ -235,7 +259,7 @@ function createDefaultStore() {
       accent: '#63d8b5',
       previewMode: 'profile',
     },
-    draft: sanitizeDraft(DEFAULT_PRESETS[0].data),
+    draft: sanitizeDraft({ appName: 'Presence', type: 0, timerMode: 'elapsed' }),
     presets: DEFAULT_PRESETS.map((p) => ({ ...p, data: sanitizeDraft(p.data) })),
   };
 }
@@ -274,7 +298,7 @@ function loadStore() {
       : defaults.presets;
 
     return {
-      config: sanitizeConfig(parsed.config, defaults.config),
+      config: sanitizeConfig({ ...parsed.config, connectionMode: parsed.config?.connectionMode || (parsed.config?.clientId ? 'custom' : defaults.config.connectionMode) }, defaults.config),
       draft: sanitizeDraft(parsed.draft, defaults.draft),
       presets,
     };
@@ -353,6 +377,7 @@ function broadcast(event, data) {
 function beginShutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  voicePkce.cancel();
   clearReconnect();
   sessionAuthorized = false;
   voiceSyncActive = false;
@@ -390,12 +415,17 @@ function beginShutdown() {
 }
 
 ipc.on('state', (state) => {
+  if (state.status === 'disconnected') {
+    voicePkce.cancel();
+    voiceSyncActive = false;
+    lastAppliedPartyKey = null;
+  }
   broadcast('state', { ipc: state, sessionStart, presenceEnabled, voiceSyncActive });
   if (
     state.status === 'disconnected' &&
     sessionAuthorized &&
     store.config.autoReconnect &&
-    store.config.clientId &&
+    effectiveClientId() &&
     !ipc.manualDisconnect
   ) {
     scheduleReconnect();
@@ -432,10 +462,10 @@ function scheduleReconnect() {
   if (reconnectTimer) return;
   reconnectTimer = setTimeout(async () => {
     reconnectTimer = null;
-    if (!sessionAuthorized || !store.config.autoReconnect || !store.config.clientId || ipc.manualDisconnect) return;
+    if (!sessionAuthorized || !store.config.autoReconnect || !effectiveClientId() || ipc.manualDisconnect) return;
     if (ipc.status === 'connected' || ipc.status === 'connecting') return;
     try {
-      await ipc.connect(store.config.clientId);
+      await ipc.connect(effectiveClientId());
       if (presenceEnabled && store.draft) {
         await ipc.setActivity({ ...store.draft, _sessionStart: sessionStart });
       }
@@ -452,6 +482,18 @@ function clearReconnect() {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+}
+
+async function activateVoice(voice) {
+  voiceSyncActive = true;
+  lastAppliedPartyKey = null;
+  if (presenceEnabled && ipc.status === 'connected') {
+    const effective = applyVoicePartyToDraft(store.draft, voice);
+    lastAppliedPartyKey = effective.partyEnabled ? `${effective.partySize}/${effective.partyMax}` : 'none';
+    await ipc.setActivity({ ...effective, _sessionStart: sessionStart }).catch(() => {});
+  }
+  broadcast('state', { ipc: ipc.getState(), sessionStart, presenceEnabled, voiceSyncActive });
+  return { ok: true, voice, voiceSyncActive, ipc: ipc.getState(), config: getPublicConfig() };
 }
 
 function sendJson(res, statusCode, payload) {
@@ -578,8 +620,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && pathname === '/api/connect') {
     const body = await readJsonBody(req);
-    const clientId = String(body.clientId ?? store.config.clientId ?? '').trim();
-    store.config.clientId = clientId;
+    const clientId = setConnectionConfig(body);
     saveStore(store);
     clearReconnect();
     const state = await ipc.connect(clientId);
@@ -588,6 +629,7 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === 'POST' && pathname === '/api/disconnect') {
+    voicePkce.cancel();
     clearReconnect();
     sessionAuthorized = false;
     voiceSyncActive = false;
@@ -600,9 +642,11 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && pathname === '/api/voice/authorize') {
     const body = await readJsonBody(req);
-    const clientId = String(body.clientId ?? store.config.clientId ?? '').trim();
+    if (store.config.connectionMode !== 'custom') {
+      return sendJson(res, 400, { ok: false, error: 'La conexión rápida usa la autorización segura de Discord, sin Client Secret.' });
+    }
+    const clientId = setConnectionConfig(body);
     const incomingSecret = typeof body.clientSecret === 'string' ? body.clientSecret.trim() : '';
-    if (clientId) store.config.clientId = clientId;
     if (incomingSecret) store.config.clientSecret = incomingSecret.slice(0, 128);
     if (body.voiceMaxMode === 'match' || body.voiceMaxMode === 'fixed') {
       store.config.voiceMaxMode = body.voiceMaxMode;
@@ -627,28 +671,38 @@ async function handleApi(req, res, url) {
 
     const redirectUri = `http://${HOST}:${PORT}`;
     const voice = await ipc.authorizeVoice(store.config.clientSecret, redirectUri);
-    voiceSyncActive = true;
-    lastAppliedPartyKey = null;
+    return sendJson(res, 200, await activateVoice(voice));
+  }
 
-    if (presenceEnabled && ipc.status === 'connected') {
-      const effective = applyVoicePartyToDraft(store.draft, voice);
-      lastAppliedPartyKey = effective.partyEnabled
-        ? `${effective.partySize}/${effective.partyMax}`
-        : 'none';
-      await ipc.setActivity({ ...effective, _sessionStart: sessionStart });
+  if (req.method === 'POST' && pathname === '/api/voice/pkce/start') {
+    const body = await readJsonBody(req);
+    if (!PUBLIC_CLIENT_ID || store.config.connectionMode !== 'quick') {
+      return sendJson(res, 400, { ok: false, error: 'La autorización rápida requiere la aplicación oficial de Presence.' });
     }
+    if (body.voiceMaxMode === 'match' || body.voiceMaxMode === 'fixed') store.config.voiceMaxMode = body.voiceMaxMode;
+    saveStore(store);
+    if (ipc.status !== 'connected' || ipc.clientId !== PUBLIC_CLIENT_ID) {
+      clearReconnect();
+      await ipc.connect(PUBLIC_CLIENT_ID);
+      sessionAuthorized = true;
+    }
+    if (ipc.voiceAuthorized) {
+      return sendJson(res, 200, await activateVoice(await ipc.resumeVoiceSync()));
+    }
+    return sendJson(res, 200, { ok: true, ...voicePkce.start(PUBLIC_CLIENT_ID, `http://${HOST}:${PORT}/oauth/callback`) });
+  }
 
-    broadcast('state', { ipc: ipc.getState(), sessionStart, presenceEnabled, voiceSyncActive });
-    return sendJson(res, 200, {
-      ok: true,
-      voice,
-      voiceSyncActive,
-      ipc: ipc.getState(),
-      config: getPublicConfig(),
-    });
+  if (req.method === 'GET' && pathname === '/api/voice/pkce/status') {
+    return sendJson(res, 200, voicePkce.getStatus());
+  }
+
+  if (req.method === 'POST' && pathname === '/api/voice/pkce/cancel') {
+    voicePkce.cancel();
+    return sendJson(res, 200, { ok: true });
   }
 
   if (req.method === 'POST' && pathname === '/api/voice/stop') {
+    voicePkce.cancel();
     voiceSyncActive = false;
     lastAppliedPartyKey = null;
     await ipc.stopVoiceSync();
@@ -668,10 +722,9 @@ async function handleApi(req, res, url) {
   if (req.method === 'POST' && pathname === '/api/activity') {
     const body = await readJsonBody(req);
     const activityData = sanitizeDraft(body.data || body, store.draft);
-    const clientId = String(body.clientId ?? store.config.clientId ?? '').trim();
+    const clientId = setConnectionConfig(body);
     const resetTimer = Boolean(body.resetTimer);
 
-    if (clientId) store.config.clientId = clientId;
     store.draft = activityData;
     saveStore(store);
 
@@ -723,6 +776,7 @@ async function handleApi(req, res, url) {
 
   if (req.method === 'POST' && pathname === '/api/config') {
     const body = await readJsonBody(req);
+    if (typeof body.clientId === 'string' || typeof body.connectionMode === 'string') setConnectionConfig(body);
     store.config = sanitizeConfig(body, store.config);
     if (body.draft && typeof body.draft === 'object') {
       store.draft = sanitizeDraft(body.draft, store.draft);
@@ -866,6 +920,24 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    if (req.method === 'GET' && url.pathname === '/oauth/callback') {
+      // Only a valid, unexpired one-time state can exchange the OAuth code.
+      // Redirect immediately after handling; never expose tokens to the page.
+      await voicePkce.complete(url.searchParams, async (token, clientId, stillValid) => {
+        if (shuttingDown || store.config.connectionMode !== 'quick' || clientId !== PUBLIC_CLIENT_ID) throw new Error('Cancelled');
+        const voice = await ipc.authorizeVoiceWithToken(token, clientId, stillValid);
+        if (!stillValid() || shuttingDown || store.config.connectionMode !== 'quick') throw new Error('Cancelled');
+        await activateVoice(voice);
+      });
+      res.writeHead(303, { ...SECURITY_HEADERS, 'Cache-Control': 'no-store', Location: '/oauth/result' });
+      res.end();
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/oauth/result') {
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Presence</title><style>body{background:#101415;color:#edf6f3;font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:20px;text-align:center}main{max-width:420px}h1{color:#63d8b5}</style><main><h1>Presence</h1><p>Vuelve a la ventana de Presence para ver el resultado de la autorización.</p><p>Puedes cerrar esta pestaña.</p></main></html>');
+      return;
+    }
     if (url.pathname.startsWith('/api/')) {
       await handleApi(req, res, url);
       return;

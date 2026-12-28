@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## 1.3.0
+
+- Conexión rápida mediante la aplicación oficial de Presence; no necesitas configurar un Client ID.
+- Modo avanzado con Client ID propio, compatible con las configuraciones anteriores.
+- Autorización de voz experimental mediante OAuth2 con PKCE, sin Client Secret compartido. La disponibilidad depende de los permisos de Discord y el Party manual sigue disponible.
+- Inicio limpio para nuevos usuarios, guía actualizada y preservación de ajustes y presets.
+
 ## 1.2.2
 
 Primera versión distribuida con un instalador de Windows integrado. Esta release reúne las mejoras realizadas desde la publicación inicial.
