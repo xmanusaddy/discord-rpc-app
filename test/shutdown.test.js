@@ -152,6 +152,7 @@ test('an active Discord session survives X; full exit disconnects even if clearA
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'presence-active-shutdown-'));
   fs.copyFileSync(path.join(project, 'server.js'), path.join(dir, 'server.js'));
   fs.copyFileSync(path.join(project, 'update-check.js'), path.join(dir, 'update-check.js'));
+  fs.copyFileSync(path.join(project, 'voice-pkce.js'), path.join(dir, 'voice-pkce.js'));
   fs.copyFileSync(path.join(project, 'package.json'), path.join(dir, 'package.json'));
   fs.writeFileSync(path.join(dir, 'discord-ipc.js'), `
     const { EventEmitter } = require('node:events');
@@ -159,7 +160,7 @@ test('an active Discord session survives X; full exit disconnects even if clearA
     function note(action) { fs.appendFileSync('ipc-calls.txt', action + '\\n'); }
     class DiscordIPCClient extends EventEmitter {
       status = 'disconnected'; activeActivity = null;
-      getState() { return { status: this.status, activeActivity: this.activeActivity }; }
+      getState() { return { status: this.status, activeActivity: this.activeActivity, clientId: this.clientId }; }
       getVoiceState() { return null; }
       async connect(id) { note('connect'); this.clientId=id; this.status='connected'; return this.getState(); }
       async setActivity(data) { note('setActivity'); this.activeActivity=data; return { activity:data, warnings:[] }; }
@@ -183,11 +184,12 @@ test('an active Discord session survives X; full exit disconnects even if clearA
     }
     assert.ok(ready);
     const post = (route, body) => fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Presence-Local': '1' }, body: JSON.stringify(body) });
-    assert.equal((await post('/api/activity', { clientId: '123456789012345678', data: { appName: 'Fixture activity' } })).status, 200);
+    assert.equal((await post('/api/activity', { connectionMode: 'quick', data: { appName: 'Fixture activity' } })).status, 200);
     stream = await connectStream(base);
     const init = await stream.next();
     assert.equal(init.data.presenceEnabled, true);
     assert.equal(init.data.ipc.status, 'connected');
+    assert.equal(init.data.ipc.clientId, require('../package.json').discordApplicationId);
     await stream.cancel(); stream = null;
     const background = await (await fetch(base + '/api/status')).json();
     assert.equal(background.presenceEnabled, true);
@@ -202,7 +204,7 @@ test('an active Discord session survives X; full exit disconnects even if clearA
   } finally {
     if (stream) await stream.cancel().catch(() => {});
     if (child.exitCode === null && !child.signalCode) { child.kill(); await exited; }
-    for (const name of ['data.json', 'data.json.tmp', 'server.js', 'update-check.js', 'package.json', 'discord-ipc.js', 'ipc-calls.txt']) {
+    for (const name of ['data.json', 'data.json.tmp', 'server.js', 'update-check.js', 'voice-pkce.js', 'package.json', 'discord-ipc.js', 'ipc-calls.txt']) {
       const file = path.join(dir, name);
       if (fs.existsSync(file)) fs.unlinkSync(file);
     }
