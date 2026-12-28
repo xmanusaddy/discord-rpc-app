@@ -631,6 +631,27 @@ class DiscordIPCClient extends EventEmitter {
       this.voiceAuthorized = true;
     }
 
+    return this.resumeVoiceSync();
+  }
+
+  // PKCE tokens are received through Discord's browser authorization flow,
+  // not the legacy IPC AUTHORIZE command used for the user's own app.
+  async authorizeVoiceWithToken(token, clientId, stillValid = () => true) {
+    if (this.status !== 'connected' || this.clientId !== clientId || !stillValid()) {
+      throw new Error('La conexión con Discord cambió. Autoriza de nuevo.');
+    }
+    const socket = this.socket;
+    await this._request('AUTHENTICATE', { access_token: token });
+    if (this.socket !== socket || this.clientId !== clientId || !stillValid()) {
+      throw new Error('La autorización se canceló.');
+    }
+    this.accessToken = token;
+    this.voiceAuthorized = true;
+    return this.resumeVoiceSync();
+  }
+
+  async resumeVoiceSync() {
+    if (!this.voiceAuthorized || this.status !== 'connected') throw new Error('Primero autoriza el acceso a voz.');
     if (!this.voiceSubscribed) {
       await this._request('SUBSCRIBE', {}, 'VOICE_CHANNEL_SELECT');
       this.voiceSubscribed = true;

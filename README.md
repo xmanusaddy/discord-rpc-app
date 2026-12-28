@@ -48,10 +48,22 @@ No necesitas ejecutar `npm install`. La interfaz local está disponible en [127.
 
 ## Configurar tu actividad
 
+### Conexión rápida (recomendada)
+
+1. Abre Discord de escritorio con tu sesión iniciada.
+2. Abre Presence y selecciona **Conexión rápida · Presence** (predeterminada para instalaciones nuevas).
+3. Pulsa **Conectar**, personaliza la actividad y pulsa **Aplicar**.
+
+No necesitas crear una aplicación en Discord Developer Portal ni introducir un Client ID, un Client Secret o un token. Presence utiliza su propio identificador público; cada instalación se conecta exclusivamente al cliente local de Discord y configura su propia actividad. Las imágenes mediante URL, los botones, temporizadores, presets y el Party manual están disponibles sin configuración adicional.
+
+### Conexión avanzada (opcional)
+
+Si prefieres utilizar los recursos registrados en tu propia aplicación, desconecta Discord en Presence y selecciona **Avanzada · Mi aplicación**. Las configuraciones existentes con Client ID propio conservan este modo, sus datos y presets al actualizar.
+
 1. Abre el [Discord Developer Portal](https://discord.com/developers/applications) e inicia sesión.
 2. Pulsa **New Application** y asigna un nombre a tu aplicación.
 3. Copia el **Application ID** desde **General Information**. Este es tu Client ID.
-4. Abre Presence, pega el ID en **Client ID de Discord** y pulsa **Conectar** con Discord de escritorio abierto.
+4. Pega el ID en **Client ID de Discord** y pulsa **Conectar** con Discord de escritorio abierto.
 5. Personaliza los campos y pulsa **Aplicar** (también puedes usar `Ctrl + Enter`). Si la actividad no aparece, comprueba que Discord permita compartir tu actividad actual.
 
 No necesitas un bot, tu contraseña de Discord ni un token personal. El Client Secret no es necesario para el Rich Presence básico.
@@ -59,6 +71,12 @@ No necesitas un bot, tu contraseña de Discord ni un token personal. El Client S
 ### Sincronizar el Party con una llamada (opcional)
 
 Esta función permite actualizar automáticamente el número de integrantes cuando alguien entra o sale de tu llamada de voz.
+
+**Conexión rápida:** abre **Grupo / Party > Sincronizar con mi llamada > Configurar**, pulsa **Autorizar y sincronizar** y después **Abrir Discord**. Acepta los permisos en Discord y vuelve a Presence. Se utiliza OAuth2 con PKCE, sin Client Secret compartido; el token de acceso solo se conserva en memoria durante la conexión.
+
+**Importante:** el modo de voz rápido es experimental. Discord reserva los permisos RPC de voz a integraciones aprobadas. Si Discord rechaza la autorización o no permite leer la llamada, sigue usando el Party manual. No es necesario crear bots ni proporcionar tokens personales.
+
+**Conexión avanzada:** si ya tienes una aplicación propia con permisos adecuados, puedes seguir usando el método original:
 
 1. En tu aplicación del Developer Portal, abre **OAuth2**.
 2. En **Redirects**, añade exactamente esta URI y guarda los cambios:
@@ -100,7 +118,7 @@ Para desinstalar, abre **Configuración de Windows > Aplicaciones > Aplicaciones
 ## Privacidad
 
 - Presence escucha únicamente en `127.0.0.1`, no en la red local.
-- Tus presets, Client ID y Client Secret opcional se guardan localmente. El secreto se almacena en texto plano: protege `data.json` y no lo publiques ni lo compartas.
+- Tus presets, Client ID personal y Client Secret opcional se guardan localmente. El secreto del modo avanzado se almacena en texto plano: protege `data.json` y no lo publiques ni lo compartas. El modo rápido utiliza un ID público y no incluye ningún secreto. La autorización rápida mantiene el verificador y el token únicamente en memoria; no registra el contenido de tus llamadas.
 - El aviso de actualizaciones consulta la API pública de GitHub por HTTPS, sin enviar credenciales de Discord.
 - Las imágenes por URL y los enlaces que elijas pueden solicitar contenido a sus respectivos servicios externos.
 

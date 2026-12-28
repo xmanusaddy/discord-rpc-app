@@ -215,7 +215,24 @@ test('local server serves the packaged icon assets and keeps user data separate'
     const config = JSON.parse(fs.readFileSync(path.join(dataDir, 'data.json'), 'utf8')).config;
     assert.equal(config.clientId, '');
     assert.equal(config.clientSecret, '');
+    assert.equal(config.connectionMode, 'quick');
     assert.equal(config.accent, '#63d8b5');
+    const post = async (route, body) => {
+      const response = await fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Presence-Local': '1' }, body: JSON.stringify(body) });
+      assert.equal(response.ok, true);
+      return response.json();
+    };
+    const custom = await post('/api/config', { connectionMode: 'custom', clientId: '123456789012345678', clientSecret: 'fixture-secret' });
+    assert.equal(custom.config.connectionMode, 'custom');
+    assert.equal(custom.config.hasClientSecret, true);
+    assert.equal(JSON.stringify(custom).includes('fixture-secret'), false);
+    const quick = await post('/api/config', { connectionMode: 'quick' });
+    assert.equal(quick.config.connectionMode, 'quick');
+    assert.equal(quick.config.clientId, '123456789012345678');
+    const again = await post('/api/config', { connectionMode: 'custom' });
+    assert.equal(again.config.clientId, '123456789012345678');
+    assert.equal(again.config.hasClientSecret, true);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'data.json'), 'utf8')).config.clientSecret, 'fixture-secret');
   } finally {
     if (child.exitCode === null) {
       const closed = new Promise((resolve) => child.once('exit', resolve));

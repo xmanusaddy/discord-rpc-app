@@ -78,12 +78,20 @@
           <h2 class="pane-heading" id="heading-basico">Tu actividad</h2>
           <div class="field">
             <div class="field-row">
-              <label for="clientId">Client ID de Discord</label>
-              <button class="link-btn" id="guideToggleBtn" type="button">¿Cómo lo obtengo?</button>
+              <label for="connectionMode">Conexión con Discord</label>
+              <button class="link-btn" id="guideToggleBtn" type="button">Ayuda</button>
             </div>
             <div class="input-with-btn">
-              <input id="clientId" type="text" inputmode="numeric" placeholder="Ej: 1234567890123456789" autocomplete="off" spellcheck="false" />
+              <select id="connectionMode" class="select-input">
+                <option value="quick" id="quickConnectionOption">Conexión rápida · Presence</option>
+                <option value="custom">Avanzada · Mi aplicación</option>
+              </select>
               <button class="btn btn-soft btn-sm" id="connectBtn" type="button">Conectar</button>
+            </div>
+            <div class="subcard-hint" id="quickConnectionHint">Abre Discord de escritorio y conecta. No necesitas crear una aplicación.</div>
+            <div class="field hidden" id="customClientField">
+              <label for="clientId">Client ID de Discord</label>
+              <input id="clientId" type="text" inputmode="numeric" placeholder="Application ID de tu aplicación" autocomplete="off" spellcheck="false" />
             </div>
           </div>
 
@@ -150,7 +158,7 @@
               </div>
 
               <div class="voice-config hidden" id="voiceConfig">
-                <div class="field">
+                <div class="field" id="voiceSecretField">
                   <div class="field-row">
                     <label for="clientSecret">Client Secret <span class="muted">(solo en tu PC)</span></label>
                     <button type="button" class="link-btn hidden" id="clearSecretBtn">Borrar guardado</button>
@@ -159,7 +167,7 @@
                 </div>
 
                 <div class="grid-2">
-                  <div class="field">
+                  <div class="field" id="voiceRedirectField">
                     <label>Redirect URI para OAuth2</label>
                     <div class="input-with-btn">
                       <input id="redirectUriBox" type="text" readonly value="http://127.0.0.1:47291" />
@@ -178,8 +186,12 @@
                 <div class="voice-actions">
                   <button type="button" class="btn btn-primary btn-xs" id="voiceSyncBtn">Autorizar y sincronizar</button>
                   <button type="button" class="btn btn-ghost btn-xs hidden" id="voiceStopBtn">Desactivar</button>
+                  <a class="btn btn-soft btn-xs hidden" id="voiceAuthorizeLink" target="_blank" rel="noopener noreferrer">Abrir Discord</a>
+                  <button type="button" class="btn btn-ghost btn-xs hidden" id="voiceCancelBtn">Cancelar autorización</button>
                 </div>
-                <div class="subcard-hint">Una sola vez: en <strong>Developer Portal → OAuth2 → Redirects</strong> pega la Redirect URI y copia el <strong>Client Secret</strong>.</div>
+                <div class="subcard-hint" id="voiceCustomHint">Una sola vez: en <strong>Developer Portal → OAuth2 → Redirects</strong> pega la Redirect URI y copia el <strong>Client Secret</strong>.</div>
+                <div class="subcard-hint hidden" id="voiceQuickHint">Autoriza en Discord sin Client Secret. Esta función depende de los permisos que Discord conceda a Presence; puedes usar el Party manual si no está disponible.</div>
+                <div class="subcard-hint hidden" role="status" id="voiceAuthorizationStatus"></div>
               </div>
             </div>
           </div>
@@ -513,16 +525,17 @@
   <div class="modal-backdrop hidden" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
     <div class="modal">
       <div class="modal-head">
-        <h2 id="guideTitle">Obtén tu Client ID en 30 segundos</h2>
+        <h2 id="guideTitle">Conéctate con Discord</h2>
         <button class="icon-btn" id="guideCloseBtn" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
+      <p class="modal-copy">Con la conexión rápida de Presence basta con abrir Discord de escritorio y pulsar Conectar. Utiliza el modo avanzado si prefieres tu propia aplicación y recursos.</p>
       <ol class="guide-steps">
         <li>Abre el <a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">Discord Developer Portal</a> e inicia sesión.</li>
         <li>Pulsa <strong>New Application</strong> y dale un nombre (puedes cambiarlo luego desde <strong>Nombre de la actividad</strong> aquí mismo).</li>
         <li>En <strong>General Information</strong>, copia el número de <strong>Application ID</strong>.</li>
-        <li>Pégalo en <strong>Client ID de Discord</strong> y pulsa <strong>Conectar</strong> (con Discord abierto en tu PC).</li>
+        <li>Selecciona <strong>Avanzada · Mi aplicación</strong>, pega el ID y pulsa <strong>Conectar</strong>.</li>
       </ol>
       <div class="guide-tip">
         💡 <strong>Tip:</strong> pega directamente URLs <code>https://...</code> para tus imágenes y también puedes agregar URLs en Detalles, Estado e Imágenes para hacerlos clicables.

@@ -9,7 +9,7 @@ const TYPE_PREFIX = {
 
 const state = {
   ipc: { status: 'disconnected', user: null, lastError: null, activeActivity: null, voice: null },
-  config: { clientId: '', hasClientSecret: false, voiceMaxMode: 'match', redirectUri: 'http://127.0.0.1:47291', autoReconnect: false, autoApply: false, accent: '#63d8b5', previewMode: 'profile' },
+  config: { connectionMode: 'custom', quickAvailable: false, clientId: '', hasClientSecret: false, voiceMaxMode: 'match', redirectUri: 'http://127.0.0.1:47291', autoReconnect: false, autoApply: false, accent: '#63d8b5', previewMode: 'profile' },
   draft: {},
   presets: [],
   sessionStart: null,
@@ -29,6 +29,29 @@ let updateLoading = false;
 let closingWindow = false;
 let eventStream = null;
 let previewTimer = null;
+let voiceAuthPoll = null;
+let voiceAuthPending = false;
+
+function connectionPayload() {
+  return state.config.connectionMode === 'quick'
+    ? { connectionMode: 'quick' }
+    : { connectionMode: 'custom', clientId: $('clientId').value.trim() };
+}
+
+function renderConnectionMode() {
+  const quick = state.config.connectionMode === 'quick' && state.config.quickAvailable;
+  const busy = ['connected', 'connecting'].includes(state.ipc.status);
+  $('quickConnectionOption').disabled = !state.config.quickAvailable;
+  $('connectionMode').value = quick ? 'quick' : 'custom';
+  $('connectionMode').disabled = busy || voiceAuthPending;
+  $('customClientField').classList.toggle('hidden', quick);
+  $('clientId').disabled = busy;
+  $('quickConnectionHint').classList.toggle('hidden', !quick);
+  $('voiceSecretField').classList.toggle('hidden', quick);
+  $('voiceRedirectField').classList.toggle('hidden', quick);
+  $('voiceCustomHint').classList.toggle('hidden', quick);
+  $('voiceQuickHint').classList.toggle('hidden', !quick);
+}
 
 function toast(message, type = 'info') {
   const stack = $('toastStack');
@@ -381,6 +404,7 @@ function renderConnection() {
     ? `Activo en Discord como @${user.username}`
     : 'Sin estado activo en Discord';
 
+  renderConnectionMode();
   renderVoiceStatus();
 }
 
@@ -401,7 +425,11 @@ function renderVoiceStatus() {
   $('redirectUriBox').value = state.config.redirectUri || 'http://127.0.0.1:47291';
   $('voiceMaxMode').value = state.config.voiceMaxMode || 'match';
 
-  if (state.voiceSyncActive && voice.authorized) {
+  if (voiceAuthPending) {
+    syncBtn.disabled = true;
+    syncBtn.textContent = 'Esperando autorización';
+    txt.textContent = 'Completa la autorización en Discord.';
+  } else if (state.voiceSyncActive && voice.authorized) {
     stopBtn.classList.remove('hidden');
     syncBtn.textContent = 'Actualizar llamada';
     if (voice.inCall) {
@@ -414,8 +442,49 @@ function renderVoiceStatus() {
   } else {
     stopBtn.classList.add('hidden');
     syncBtn.textContent = 'Autorizar y sincronizar';
-    txt.textContent = 'Desactivado — actualiza el Party solo al entrar o salir gente.';
+    txt.textContent = 'Desactivado · puedes configurar el Party manualmente.';
   }
+}
+
+function finishVoiceAuthorization(message = '') {
+  clearTimeout(voiceAuthPoll);
+  voiceAuthPoll = null;
+  voiceAuthPending = false;
+  $('voiceAuthorizeLink').classList.add('hidden');
+  $('voiceAuthorizeLink').removeAttribute('href');
+  $('voiceCancelBtn').classList.add('hidden');
+  $('voiceSyncBtn').disabled = false;
+  $('voiceAuthorizationStatus').classList.toggle('hidden', !message);
+  $('voiceAuthorizationStatus').textContent = message;
+  renderConnectionMode();
+  renderVoiceStatus();
+}
+
+async function pollVoiceAuthorization() {
+  if (!voiceAuthPending || closingWindow) return;
+  try {
+    const result = await api('/api/voice/pkce/status');
+    if (!voiceAuthPending) return;
+    if (result.status === 'success') {
+      const data = await api('/api/status');
+      state.ipc = data.ipc;
+      state.voiceSyncActive = data.voiceSyncActive;
+      state.config = data.config;
+      finishVoiceAuthorization('Autorización completada.');
+      renderConnection();
+      toast('Sincronización de voz autorizada.', 'success');
+      return;
+    }
+    if (result.status === 'error' || result.status === 'idle') {
+      finishVoiceAuthorization(result.message || 'Autorización cancelada.');
+      toast(result.message || 'Autorización cancelada.', 'warn');
+      return;
+    }
+  } catch {
+    finishVoiceAuthorization('No se pudo consultar la autorización. Inténtalo otra vez.');
+    return;
+  }
+  voiceAuthPoll = setTimeout(pollVoiceAuthorization, 1000);
 }
 
 function setTextOrLink(el, text, url) {
@@ -682,7 +751,7 @@ function scheduleDraftSave() {
     api('/api/config', {
       method: 'POST',
       body: JSON.stringify({
-        clientId: $('clientId').value.trim(),
+        ...connectionPayload(),
         draft: collectDraftFromForm(),
       }),
     }).catch(() => {});
@@ -704,6 +773,7 @@ function closeInterface(data = {}) {
   clearTimeout(autoApplyTimer);
   clearTimeout(draftSaveTimer);
   clearInterval(previewTimer);
+  clearTimeout(voiceAuthPoll);
   autoApplyTimer = draftSaveTimer = previewTimer = null;
   if (eventStream) eventStream.close();
   eventStream = null;
@@ -725,17 +795,16 @@ function saveDraftOnWindowClose() {
   draftSaveTimer = null;
   api('/api/config', {
     method: 'POST', keepalive: true,
-    body: JSON.stringify({ clientId: $('clientId').value.trim(), draft: collectDraftFromForm() }),
+    body: JSON.stringify({ ...connectionPayload(), draft: collectDraftFromForm() }),
   }).catch(() => {});
 }
 
 async function applyPresence(resetTimer = false, silent = false) {
-  const clientId = $('clientId').value.trim();
   const data = collectDraftFromForm();
   try {
     const res = await api('/api/activity', {
       method: 'POST',
-      body: JSON.stringify({ clientId, data, resetTimer }),
+      body: JSON.stringify({ ...connectionPayload(), data, resetTimer }),
     });
     state.ipc = res.ipc;
     state.sessionStart = res.sessionStart;
@@ -773,6 +842,7 @@ async function toggleConnect() {
   if (state.ipc.status === 'connected') {
     try {
       await api('/api/disconnect', { method: 'POST' });
+      if (voiceAuthPending) finishVoiceAuthorization();
       state.presenceEnabled = false;
       renderConnection();
       toast('Desconectado de Discord.', 'info');
@@ -782,8 +852,8 @@ async function toggleConnect() {
     return;
   }
 
-  const clientId = $('clientId').value.trim();
-  if (!clientId) {
+  const connection = connectionPayload();
+  if (connection.connectionMode === 'custom' && !connection.clientId) {
     toast('Pega tu Client ID primero (pulsa "¿Cómo lo obtengo?").', 'warn');
     $('clientId').focus();
     return;
@@ -794,7 +864,7 @@ async function toggleConnect() {
   try {
     const res = await api('/api/connect', {
       method: 'POST',
-      body: JSON.stringify({ clientId }),
+      body: JSON.stringify(connection),
     });
     state.ipc = res.ipc;
     state.config = res.config;
@@ -985,14 +1055,26 @@ function wireEvents() {
     btn.disabled = true;
     btn.textContent = 'Autorizando en Discord...';
     try {
-      const res = await api('/api/voice/authorize', {
+      const quick = state.config.connectionMode === 'quick';
+      const res = await api(quick ? '/api/voice/pkce/start' : '/api/voice/authorize', {
         method: 'POST',
-        body: JSON.stringify({
-          clientId: $('clientId').value.trim(),
-          clientSecret: $('clientSecret').value.trim(),
-          voiceMaxMode: $('voiceMaxMode').value,
+        body: JSON.stringify(quick ? { voiceMaxMode: $('voiceMaxMode').value } : {
+          ...connectionPayload(), clientSecret: $('clientSecret').value.trim(), voiceMaxMode: $('voiceMaxMode').value,
         }),
       });
+      if (res.authorizeUrl) {
+        const url = new URL(res.authorizeUrl);
+        if (url.origin !== 'https://discord.com' || url.pathname !== '/oauth2/authorize') throw new Error('URL de autorización inesperada.');
+        voiceAuthPending = true;
+        $('voiceAuthorizeLink').href = url.href;
+        $('voiceAuthorizeLink').classList.remove('hidden');
+        $('voiceCancelBtn').classList.remove('hidden');
+        $('voiceAuthorizationStatus').textContent = 'Pulsa Abrir Discord y acepta los permisos si están disponibles. Luego vuelve a Presence.';
+        $('voiceAuthorizationStatus').classList.remove('hidden');
+        renderConnectionMode();
+        pollVoiceAuthorization();
+        return;
+      }
       state.ipc = res.ipc;
       state.config = res.config;
       state.voiceSyncActive = res.voiceSyncActive;
@@ -1007,10 +1089,16 @@ function wireEvents() {
     } catch (err) {
       toast(err.message, 'error');
     } finally {
-      btn.disabled = false;
+      btn.disabled = voiceAuthPending;
       renderVoiceStatus();
       if (btn.textContent === 'Autorizando en Discord...') btn.textContent = prev;
     }
+  });
+
+  $('voiceCancelBtn').addEventListener('click', async () => {
+    try { await api('/api/voice/pkce/cancel', { method: 'POST' }); }
+    catch (err) { toast(err.message, 'error'); return; }
+    finishVoiceAuthorization('Autorización cancelada.');
   });
 
   $('voiceStopBtn').addEventListener('click', async () => {
@@ -1170,8 +1258,25 @@ function wireEvents() {
   $('clientId').addEventListener('change', () => {
     api('/api/config', {
       method: 'POST',
-      body: JSON.stringify({ clientId: $('clientId').value.trim() }),
+      body: JSON.stringify(connectionPayload()),
     }).catch(() => {});
+  });
+
+  $('connectionMode').addEventListener('change', async () => {
+    const mode = $('connectionMode').value;
+    $('connectionMode').disabled = true;
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = null;
+    try {
+      const res = await api('/api/config', { method: 'POST', body: JSON.stringify({
+        connectionMode: mode, clientId: $('clientId').value.trim(), draft: collectDraftFromForm(),
+      }) });
+      state.config = res.config;
+      $('clientId').value = res.config.clientId || '';
+      $('clientSecret').value = '';
+      finishVoiceAuthorization();
+    } catch (err) { toast(err.message, 'error'); }
+    finally { renderConnection(); }
   });
 
   $('autoReconnect').addEventListener('change', () => {
@@ -1278,7 +1383,7 @@ function wireEvents() {
     button.disabled = true;
     try {
       const pendingDraft = draftSaveTimer !== null
-        ? { clientId: $('clientId').value.trim(), draft: collectDraftFromForm() }
+        ? { ...connectionPayload(), draft: collectDraftFromForm() }
         : {};
       const result = await api('/api/shutdown', { method: 'POST', body: JSON.stringify(pendingDraft) });
       closeInterface(result);

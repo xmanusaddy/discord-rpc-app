@@ -14,7 +14,7 @@ internal static class InstallPaths
     internal static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Presence");
     internal static readonly string[] Payload = {
         "Presence.exe", "Uninstall.exe", "package.json", "server.js", "discord-ipc.js",
-        "update-check.js", "tray.ps1", "README.md", "CHANGELOG.md", "LICENSE", "public/index.html", "public/style.css", "public/app.js", "public/presence.png", "public/presence.ico"
+        "update-check.js", "voice-pkce.js", "tray.ps1", "README.md", "CHANGELOG.md", "LICENSE", "public/index.html", "public/style.css", "public/app.js", "public/presence.png", "public/presence.ico"
     };
     internal static readonly string[] Runtime = { "runtime/node.exe", "runtime/LICENSE", "runtime/version.txt" };
 
