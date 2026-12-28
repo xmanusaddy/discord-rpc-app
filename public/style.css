@@ -1049,6 +1049,9 @@ input[type="text"], input[type="url"], input[type="number"], input[type="passwor
 .select-input option { background: var(--surface-2); color: var(--text); }
 input:focus, .select-input:focus { background-color: var(--surface-2); }
 .input-with-btn input { flex: 1; min-width: 0; }
+.input-with-btn select { flex: 1; min-width: 0; }
+#customClientField { margin-top: 4px; }
+#voiceAuthorizeLink { text-decoration: none; }
 .input-with-btn .btn { height: 38px; flex-shrink: 0; }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .subcard { padding: 13px; gap: 10px; }
